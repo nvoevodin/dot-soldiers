@@ -144,13 +144,13 @@ export default function App() {
     };
   }, []);
 
-  // Prune expired canvas pulse effects periodically
+  // Prune expired canvas dispatch/pulse effects periodically
   useEffect(() => {
     if (effects.length === 0) return;
     const timer = window.setTimeout(() => {
       const now = Date.now();
-      setEffects((prev) => prev.filter((e) => now - e.startedAt < 1100));
-    }, 1150);
+      setEffects((prev) => prev.filter((e) => now - e.startedAt < 1800));
+    }, 1850);
     return () => window.clearTimeout(timer);
   }, [effects]);
 
@@ -170,13 +170,16 @@ export default function App() {
         result.capture.capturedCount > 0 || result.capture.liberatedCount > 0;
 
       setEffects((effs) => [
-        ...effs.filter((e) => now - e.startedAt < 1100),
+        ...effs.filter((e) => now - e.startedAt < 1800),
         { coord, player: mover, startedAt: now, isCapture },
       ]);
 
       sfx.playDeploy(mover);
       if (isCapture) {
-        sfx.playCapture(result.capture.capturedCount + result.capture.liberatedCount);
+        const totalCap = result.capture.capturedCount + result.capture.liberatedCount;
+        window.setTimeout(() => {
+          sfx.playCapture(totalCap);
+        }, 560);
         const parts: string[] = [];
         if (result.capture.capturedCount > 0) {
           parts.push(`+${result.capture.capturedCount} captured`);
@@ -193,7 +196,9 @@ export default function App() {
       }
 
       if (result.nextState.gameOver) {
-        sfx.playGameOver();
+        window.setTimeout(() => {
+          sfx.playGameOver();
+        }, 680);
       }
     },
     [pushEvent]
@@ -224,6 +229,7 @@ export default function App() {
     const next = undoLastMove(prev);
     gameStateRef.current = next;
     setGameState(next);
+    setEffects((effs) => effs.filter((e) => next.grid[e.coord.r]?.[e.coord.c]?.soldier !== null));
     sfx.playPass();
     pushEvent('Turn reverted via tactical undo.', 'neutral');
   }, [pushEvent]);
@@ -279,11 +285,11 @@ export default function App() {
     gameState.activePlayer === 'red' &&
     !gameState.gameOver;
 
-  // Trigger AI move automatically on Red's turn when playing vs AI
+  // Trigger AI move after the human's dispatched soldier completes its flight & landing
   useEffect(() => {
     if (!isAITurn) return;
 
-    const delayMs = gameState.size === 19 ? 220 : 280;
+    const delayMs = 820;
     const timer = window.setTimeout(() => {
       const aiMove = computeAIMove(gameState);
       if (aiMove) {

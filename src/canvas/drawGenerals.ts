@@ -1,5 +1,8 @@
-import type { BoardView, Player, TerritoryPolygon } from '../types/game';
+import type { BoardView, DeploymentEffect, Player, TerritoryPolygon } from '../types/game';
 import type { BoardLayout } from './drawBoard';
+import { getProcessedSprite } from './spriteLoader';
+
+export const DISPATCH_FLIGHT_MS = 680;
 
 interface GeneralRenderOptions {
   ctx: CanvasRenderingContext2D;
@@ -9,30 +12,13 @@ interface GeneralRenderOptions {
   view: BoardView;
   activePlayer: Player;
   territories: TerritoryPolygon[];
+  effects: DeploymentEffect[];
   now: number;
-}
-
-interface ProcessedSprite {
-  canvas: HTMLCanvasElement;
-  cropX: number;
-  cropY: number;
-  cropW: number;
-  cropH: number;
-}
-
-interface SpriteEntry {
-  status: 'idle' | 'loading' | 'ready' | 'error';
-  sprite: ProcessedSprite | null;
 }
 
 const SPRITE_PATHS: Record<Player, string> = {
   blue: './generals/general-blue.png',
   red: './generals/general-red.png',
-};
-
-const SPRITE_CACHE: Record<Player, SpriteEntry> = {
-  blue: { status: 'idle', sprite: null },
-  red: { status: 'idle', sprite: null },
 };
 
 const GENERAL_PALETTES = {
@@ -42,7 +28,6 @@ const GENERAL_PALETTES = {
     mid: '#0284c7',
     dark: '#082f49',
     coat: '#0f2942',
-    coatShade: '#071729',
     gold: '#fbbf24',
     visor: '#e0f2fe',
     glow: 'rgba(56, 189, 248, 0.42)',
@@ -55,7 +40,6 @@ const GENERAL_PALETTES = {
     mid: '#e11d48',
     dark: '#4c0519',
     coat: '#3b0d1d',
-    coatShade: '#1f0610',
     gold: '#fbbf24',
     visor: '#ffe4e6',
     glow: 'rgba(251, 113, 133, 0.42)',
@@ -64,142 +48,62 @@ const GENERAL_PALETTES = {
   },
 } as const;
 
-/**
- * Removes the solid pitch-black backdrop using a border-connected BFS flood fill
- * so dark interior details (boots, belts, shadows) remain 100% intact, with soft
- * edge anti-aliasing and tight silhouette cropping.
- */
-function buildTransparentSprite(img: HTMLImageElement): ProcessedSprite | null {
-  if (typeof document === 'undefined') return null;
-  const w = img.naturalWidth || img.width;
-  const h = img.naturalHeight || img.height;
-  if (!w || !h) return null;
-
-  const off = document.createElement('canvas');
-  off.width = w;
-  off.height = h;
-  const octx = off.getContext('2d');
-  if (!octx) return null;
-
-  octx.drawImage(img, 0, 0);
-  const imgData = octx.getImageData(0, 0, w, h);
-  const data = imgData.data;
-
-  const total = w * h;
-  const bgMask = new Uint8Array(total); // 1 = background
-  const queue = new Int32Array(total);
-  let head = 0;
-  let tail = 0;
-
-  const isNearBlack = (idx: number): boolean => {
-    const p = idx * 4;
-    const r = data[p];
-    const g = data[p + 1];
-    const b = data[p + 2];
-    return Math.max(r, g, b) < 22;
-  };
-
-  const tryPush = (x: number, y: number) => {
-    const idx = y * w + x;
-    if (bgMask[idx] !== 0 || !isNearBlack(idx)) return;
-    bgMask[idx] = 1;
-    queue[tail++] = idx;
-  };
-
-  for (let x = 0; x < w; x++) {
-    tryPush(x, 0);
-    tryPush(x, h - 1);
+export function getGeneralFlankGeometry(
+  width: number,
+  height: number,
+  view: BoardView
+): {
+  visible: boolean;
+  leftX: number;
+  rightX: number;
+  standY: number;
+  scale: number;
+} {
+  const minDim = Math.min(width, height);
+  const flankWidth = (width - minDim) / 2;
+  if (flankWidth < 72 || height < 300) {
+    return {
+      visible: false,
+      leftX: 28,
+      rightX: width - 28,
+      standY: height * 0.5,
+      scale: 1,
+    };
   }
-  for (let y = 0; y < h; y++) {
-    tryPush(0, y);
-    tryPush(w - 1, y);
-  }
-
-  while (head < tail) {
-    const idx = queue[head++];
-    const x = idx % w;
-    const y = Math.floor(idx / w);
-    if (x > 0) tryPush(x - 1, y);
-    if (x + 1 < w) tryPush(x + 1, y);
-    if (y > 0) tryPush(x, y - 1);
-    if (y + 1 < h) tryPush(x, y + 1);
-  }
-
-  // Apply transparent alpha & 1px soft silhouette feathering
-  let minX = w;
-  let minY = h;
-  let maxX = 0;
-  let maxY = 0;
-
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const idx = y * w + x;
-      const p = idx * 4;
-      if (bgMask[idx] === 1) {
-        data[p + 3] = 0;
-      } else {
-        // Check if adjacent to background for clean anti-aliased edge
-        let bgNeighbors = 0;
-        if (x > 0 && bgMask[idx - 1] === 1) bgNeighbors++;
-        if (x + 1 < w && bgMask[idx + 1] === 1) bgNeighbors++;
-        if (y > 0 && bgMask[idx - w] === 1) bgNeighbors++;
-        if (y + 1 < h && bgMask[idx + w] === 1) bgNeighbors++;
-
-        const lum = Math.max(data[p], data[p + 1], data[p + 2]);
-        if (bgNeighbors > 0 && lum < 45) {
-          data[p + 3] = Math.round(data[p + 3] * (1 - bgNeighbors * 0.18));
-        }
-
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
-  }
-
-  octx.putImageData(imgData, 0, 0);
-
-  if (maxX <= minX || maxY <= minY) {
-    return { canvas: off, cropX: 0, cropY: 0, cropW: w, cropH: h };
-  }
-
   return {
-    canvas: off,
-    cropX: Math.max(0, minX - 2),
-    cropY: Math.max(0, minY - 2),
-    cropW: Math.min(w - Math.max(0, minX - 2), maxX - minX + 5),
-    cropH: Math.min(h - Math.max(0, minY - 2), maxY - minY + 5),
+    visible: true,
+    leftX: Math.max(54, flankWidth * 0.5),
+    rightX: Math.min(width - 54, width - flankWidth * 0.5),
+    standY: view === '3d' ? height * 0.56 : height * 0.55,
+    scale: Math.max(0.75, Math.min(1.42, flankWidth / 128)),
   };
-}
-
-function ensureGeneralSprite(player: Player): ProcessedSprite | null {
-  const entry = SPRITE_CACHE[player];
-  if (entry.status === 'ready') return entry.sprite;
-  if (entry.status === 'loading' || entry.status === 'error') return null;
-  if (typeof Image === 'undefined') return null;
-
-  entry.status = 'loading';
-  const img = new Image();
-  img.onload = () => {
-    const processed = buildTransparentSprite(img);
-    if (processed) {
-      entry.sprite = processed;
-      entry.status = 'ready';
-    } else {
-      entry.status = 'error';
-    }
-  };
-  img.onerror = () => {
-    entry.status = 'error';
-  };
-  img.src = SPRITE_PATHS[player];
-  return null;
 }
 
 /**
- * Fallback procedural vector silhouette while PNG assets load or in headless environments.
+ * Returns the screen-space origin from which the commanding General launches a new soldier.
  */
+export function getGeneralLaunchAnchor(
+  width: number,
+  height: number,
+  view: BoardView,
+  player: Player
+): { x: number; y: number } {
+  const geom = getGeneralFlankGeometry(width, height, view);
+  if (!geom.visible) {
+    return {
+      x: player === 'blue' ? 20 : width - 20,
+      y: height * 0.52,
+    };
+  }
+  const baseX = player === 'blue' ? geom.leftX : geom.rightX;
+  const offsetX = (player === 'blue' ? 32 : -30) * geom.scale;
+  const offsetY = (player === 'blue' ? -38 : -16) * geom.scale;
+  return {
+    x: baseX + offsetX,
+    y: geom.standY + offsetY,
+  };
+}
+
 function drawFallbackVectorGeneral(
   ctx: CanvasRenderingContext2D,
   player: Player,
@@ -217,7 +121,6 @@ function drawFallbackVectorGeneral(
   ctx.strokeStyle = pal.primary;
   ctx.lineWidth = 1.4;
 
-  // Torso coat
   ctx.beginPath();
   ctx.moveTo(-16, -24 + breath);
   ctx.lineTo(15, -24 + breath);
@@ -227,7 +130,6 @@ function drawFallbackVectorGeneral(
   ctx.fill();
   ctx.stroke();
 
-  // Head & cap
   const headY = -42 + breath;
   ctx.beginPath();
   ctx.arc(0, headY, 10.5, 0, Math.PI * 2);
@@ -268,15 +170,18 @@ function drawSingleGeneral(
   options: {
     isActiveTurn: boolean;
     justCaptured: boolean;
+    dispatchProgress: number | null;
     alpha: number;
     now: number;
   }
 ): void {
-  const { isActiveTurn, justCaptured, alpha, now } = options;
+  const { isActiveTurn, justCaptured, dispatchProgress, alpha, now } = options;
   const pal = GENERAL_PALETTES[player];
   const facing = player === 'blue' ? 1 : -1;
   const phase = player === 'blue' ? 0 : 1.7;
   const activePulse = isActiveTurn ? 0.65 + 0.35 * Math.sin(now * 0.0055) : 0.22;
+  const dispatchSurge =
+    dispatchProgress !== null ? Math.sin(Math.min(1, dispatchProgress) * Math.PI) : 0;
 
   ctx.save();
   ctx.translate(x, y);
@@ -309,14 +214,14 @@ function drawSingleGeneral(
   ctx.fill();
   ctx.save();
   ctx.shadowColor = pal.primary;
-  ctx.shadowBlur = isActiveTurn ? 18 : 7;
-  ctx.lineWidth = isActiveTurn ? 2.1 : 1.25;
+  ctx.shadowBlur = isActiveTurn || dispatchSurge > 0.1 ? 20 : 7;
+  ctx.lineWidth = isActiveTurn || dispatchSurge > 0.1 ? 2.1 : 1.25;
   ctx.strokeStyle = pal.primary;
   ctx.stroke();
   ctx.restore();
 
-  // Upward volumetric hologram light cone when commanding turn
-  if (isActiveTurn || justCaptured) {
+  // Upward volumetric hologram light cone when commanding or dispatching
+  if (isActiveTurn || justCaptured || dispatchSurge > 0.05) {
     const beamGrad = ctx.createLinearGradient(0, plinthY, 0, -90);
     beamGrad.addColorStop(0, pal.glow);
     beamGrad.addColorStop(0.55, 'rgba(56, 189, 248, 0.06)');
@@ -328,13 +233,14 @@ function drawSingleGeneral(
     ctx.lineTo(48, -95);
     ctx.lineTo(30, plinthY - 1);
     ctx.closePath();
-    ctx.globalAlpha = alpha * (justCaptured ? 0.42 : 0.16 + 0.14 * activePulse);
+    ctx.globalAlpha =
+      alpha * Math.max(justCaptured ? 0.42 : 0.16 + 0.14 * activePulse, dispatchSurge * 0.46);
     ctx.fill();
     ctx.globalAlpha = alpha;
   }
 
-  // 2. Realistic Illustrated General Sprite + Split-Zone Breathing & Live Optics
-  const sprite = ensureGeneralSprite(player);
+  // 2. Realistic Illustrated General Sprite + Split-Zone Breathing & Dispatch Lean
+  const sprite = getProcessedSprite(SPRITE_PATHS[player]);
   if (sprite) {
     const targetH = 166;
     const aspect = sprite.cropW / sprite.cropH;
@@ -342,21 +248,22 @@ function drawSingleGeneral(
     const drawX = -targetW / 2;
     const drawY = plinthY + 3 - targetH;
 
-    // Gentle living idle motion (breathing chest expansion + subtle weight sway)
     const breathWave = Math.sin(now * 0.0026 + phase);
     const swayWave = Math.sin(now * 0.0014 + phase);
     const upperBreathScaleY = 1 + breathWave * 0.014;
-    const upperSwayX = swayWave * 1.4 + (justCaptured ? facing * 3.5 : 0);
+    const upperSwayX =
+      swayWave * 1.4 +
+      (justCaptured ? facing * 3.5 : 0) +
+      dispatchSurge * facing * 5.5;
 
-    // Split line at ~68% down the character (waist/hip): boots stay planted, upper body breathes!
     const splitRatio = 0.68;
     const srcSplitY = Math.round(sprite.cropH * splitRatio);
     const dstSplitY = drawY + targetH * splitRatio;
 
     ctx.save();
-    if (isActiveTurn) {
+    if (isActiveTurn || dispatchSurge > 0.1) {
       ctx.shadowColor = pal.primary;
-      ctx.shadowBlur = 14 + 6 * activePulse;
+      ctx.shadowBlur = 14 + 6 * activePulse + dispatchSurge * 12;
     }
 
     // Lower body (legs & boots firmly planted on plinth)
@@ -372,7 +279,7 @@ function drawSingleGeneral(
       targetH * (1 - splitRatio) + 1
     );
 
-    // Upper body (breathing + subtle command sway anchored at waist)
+    // Upper body (breathing + dispatch forward surge anchored at waist)
     ctx.save();
     ctx.translate(upperSwayX, dstSplitY);
     ctx.scale(1 + breathWave * 0.006, upperBreathScaleY);
@@ -393,10 +300,8 @@ function drawSingleGeneral(
     // Live animated tactical eyepiece glint
     const opticX = drawX + targetW * pal.opticNorm.x + upperSwayX;
     const opticY =
-      dstSplitY -
-      targetH * splitRatio +
-      targetH * pal.opticNorm.y * upperBreathScaleY;
-    const opticRadius = isActiveTurn ? 7 + 3 * activePulse : 4.5;
+      dstSplitY - targetH * splitRatio + targetH * pal.opticNorm.y * upperBreathScaleY;
+    const opticRadius = isActiveTurn || dispatchSurge > 0.1 ? 7.5 + 3 * activePulse : 4.5;
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -409,16 +314,25 @@ function drawSingleGeneral(
     ctx.arc(opticX, opticY, opticRadius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Animated holo-pad / command baton transmission wave toward the battlefield
-    if (isActiveTurn || justCaptured) {
-      const holoX = drawX + targetW * pal.holoNorm.x + upperSwayX;
-      const holoY =
-        dstSplitY -
-        targetH * splitRatio +
-        targetH * pal.holoNorm.y * upperBreathScaleY;
+    // Animated holo-pad / command baton flare & dispatch burst
+    const holoX = drawX + targetW * pal.holoNorm.x + upperSwayX;
+    const holoY =
+      dstSplitY - targetH * splitRatio + targetH * pal.holoNorm.y * upperBreathScaleY;
 
+    if (dispatchProgress !== null && dispatchProgress < 0.85) {
+      const burstT = dispatchProgress / 0.85;
+      const burstR = 6 + burstT * 34;
+      ctx.beginPath();
+      ctx.arc(holoX, holoY, burstR, 0, Math.PI * 2);
+      ctx.strokeStyle = pal.bright;
+      ctx.globalAlpha = alpha * (1 - burstT) * 0.9;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+    }
+
+    if (isActiveTurn || justCaptured || dispatchSurge > 0.1) {
       for (let w = 0; w < 2; w++) {
-        const waveT = ((now * 0.0014 + w * 0.5) % 1);
+        const waveT = (now * 0.0014 + w * 0.5) % 1;
         const arcR = 8 + waveT * 26;
         ctx.beginPath();
         if (facing === 1) {
@@ -432,9 +346,8 @@ function drawSingleGeneral(
         ctx.stroke();
       }
 
-      // Floating holographic data motes rising from tablet/baton
       for (let m = 0; m < 4; m++) {
-        const mt = ((now * 0.00085 + m * 0.25 + phase) % 1);
+        const mt = (now * 0.00085 + m * 0.25 + phase) % 1;
         const mx = holoX + Math.sin(mt * 6 + m) * 7 + facing * mt * 12;
         const my = holoY - mt * 34;
         ctx.beginPath();
@@ -467,21 +380,15 @@ function drawSingleGeneral(
  * whenever horizontal viewport space permits.
  */
 export function drawBattlefieldGenerals(opts: GeneralRenderOptions): void {
-  const { ctx, width, height, layout, view, activePlayer, territories, now } = opts;
+  const { ctx, width, height, layout, view, activePlayer, territories, effects, now } = opts;
 
-  const minDim = Math.min(width, height);
-  const flankWidth = (width - minDim) / 2;
-  if (flankWidth < 72 || height < 300) {
+  const geom = getGeneralFlankGeometry(width, height, view);
+  if (!geom.visible) {
     return;
   }
 
-  const leftX = Math.max(54, flankWidth * 0.5);
-  const rightX = Math.min(width - 54, width - flankWidth * 0.5);
-  const standY = view === '3d' ? height * 0.56 : height * 0.55;
-  const generalScale = Math.max(0.75, Math.min(1.42, flankWidth / 128));
-
-  const leftClear = layout.originX >= leftX + 34;
-  const rightClear = layout.originX + layout.boardSpan <= rightX - 34;
+  const leftClear = layout.originX >= geom.leftX + 34;
+  const rightClear = layout.originX + layout.boardSpan <= geom.rightX - 34;
   const leftAlpha = leftClear ? 0.98 : 0.22;
   const rightAlpha = rightClear ? 0.98 : 0.22;
 
@@ -491,16 +398,30 @@ export function drawBattlefieldGenerals(opts: GeneralRenderOptions): void {
       ? latestTerritory.owner
       : null;
 
-  drawSingleGeneral(ctx, leftX, standY, generalScale, 'blue', {
+  const getDispatchProgress = (p: Player): number | null => {
+    for (let i = effects.length - 1; i >= 0; i--) {
+      const eff = effects[i];
+      if (eff.player !== p) continue;
+      const dt = now - eff.startedAt;
+      if (dt >= 0 && dt < DISPATCH_FLIGHT_MS) {
+        return dt / DISPATCH_FLIGHT_MS;
+      }
+    }
+    return null;
+  };
+
+  drawSingleGeneral(ctx, geom.leftX, geom.standY, geom.scale, 'blue', {
     isActiveTurn: activePlayer === 'blue',
     justCaptured: recentCapture === 'blue',
+    dispatchProgress: getDispatchProgress('blue'),
     alpha: leftAlpha,
     now,
   });
 
-  drawSingleGeneral(ctx, rightX, standY, generalScale, 'red', {
+  drawSingleGeneral(ctx, geom.rightX, geom.standY, geom.scale, 'red', {
     isActiveTurn: activePlayer === 'red',
     justCaptured: recentCapture === 'red',
+    dispatchProgress: getDispatchProgress('red'),
     alpha: rightAlpha,
     now,
   });

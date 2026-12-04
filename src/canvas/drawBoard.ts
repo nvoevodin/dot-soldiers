@@ -8,7 +8,17 @@ import type {
   TerritoryPolygon,
 } from '../types/game';
 import { formatColumnLabel, isActiveSoldier, isValidPlacement } from '../engine/rules';
-import { drawBattlefieldGenerals } from './drawGenerals';
+import {
+  DISPATCH_FLIGHT_MS,
+  drawBattlefieldGenerals,
+  getGeneralLaunchAnchor,
+} from './drawGenerals';
+import { getProcessedSprite } from './spriteLoader';
+
+const SOLDIER_SPRITE_PATHS: Record<Player, string> = {
+  blue: './soldiers/soldier-blue.png',
+  red: './soldiers/soldier-red.png',
+};
 
 export interface BoardCamera {
   zoom: number;
@@ -186,7 +196,7 @@ export function clampCamera(
   camera: BoardCamera
 ): BoardCamera {
   const minDim = Math.min(width, height);
-  const padBase = Math.max(18, Math.round(minDim * 0.036));
+  const padBase = Math.max(32, Math.round(minDim * 0.058));
   const fitBoardSpan = Math.max(10, minDim - padBase * 2);
   const maxZoom = getMaxZoom(size);
   const zoom = Math.max(1, Math.min(maxZoom, camera.zoom));
@@ -209,12 +219,12 @@ export function computeBoardLayout(
   camera: BoardCamera = { zoom: 1, panX: 0, panY: 0 }
 ): BoardLayout {
   const minDim = Math.min(width, height);
-  const padBase = Math.max(18, Math.round(minDim * 0.036));
+  const padBase = Math.max(32, Math.round(minDim * 0.058));
   const fitBoardSpan = Math.max(10, minDim - padBase * 2);
   const clamped = clampCamera(width, height, size, camera);
   const boardSpan = fitBoardSpan * clamped.zoom;
   const step = boardSpan / Math.max(1, size - 1);
-  const unitRadius = Math.max(3.8, Math.min(16.5, step * 0.275));
+  const unitRadius = Math.max(3.8, Math.min(15.5, step * 0.275));
   const originX = width / 2 - boardSpan / 2 + clamped.panX;
   const originY = height / 2 - boardSpan / 2 + clamped.panY;
 
@@ -277,6 +287,201 @@ function easeOutBack(t: number): number {
   const c1 = 1.70158;
   const c3 = c1 + 1;
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+}
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function drawDisarmedRifleProp(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number,
+  tFall: number,
+  facing: number
+): void {
+  if (tFall <= 0 || tFall >= 0.92) return;
+  const arcX = x + facing * (8 + tFall * 18) * scale;
+  const arcY = y - Math.sin((tFall / 0.92) * Math.PI) * 16 * scale + tFall * 8 * scale;
+  const alpha = Math.max(0, 1 - Math.pow(tFall / 0.92, 1.8));
+  const rot = tFall * facing * 2.5;
+
+  ctx.save();
+  ctx.translate(arcX, arcY);
+  ctx.rotate(rot);
+  ctx.globalAlpha = alpha * 0.92;
+  ctx.strokeStyle = '#94a3b8';
+  ctx.fillStyle = '#1e293b';
+  ctx.lineWidth = Math.max(1, 1.3 * scale);
+  // Stylized compact rifle receiver + barrel
+  ctx.beginPath();
+  ctx.roundRect(-8 * scale, -1.8 * scale, 12 * scale, 3.2 * scale, 1);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(4 * scale, -0.5 * scale);
+  ctx.lineTo(11 * scale, -0.5 * scale);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Renders a realistic digitally painted miniature tactical trooper standing on its base ring
+ * (with fallback to crisp vector icon when zoomed out tiny).
+ */
+function drawRealisticSoldierUnit(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  player: Player,
+  view: BoardView,
+  options: {
+    surrendered?: boolean;
+    surrenderProgress?: number; // 0 = upright just captured, 1 = fallen & disarmed
+    ghost?: boolean;
+    scale?: number;
+    spinFactor?: number; // cos(angle) in [-1, 1] for 3D-like spin-up
+    bobOffset?: number;
+    dropHeight?: number;
+  } = {}
+): boolean {
+  if (radius < 7.2) return false;
+  const sprite = getProcessedSprite(SOLDIER_SPRITE_PATHS[player]);
+  if (!sprite) return false;
+
+  const {
+    surrendered = false,
+    surrenderProgress = surrendered ? 1 : 0,
+    ghost = false,
+    scale = 1,
+    spinFactor = 1,
+    bobOffset = 0,
+    dropHeight = 0,
+  } = options;
+
+  const palette = TEAM_COLORS[player];
+  const facing = player === 'blue' ? 1 : -1;
+  const fallEase = surrendered ? 1 - Math.pow(1 - Math.min(1, Math.max(0, surrenderProgress)), 2.2) : 0;
+
+  const rx = radius * 0.98 * scale;
+  const ry = rx * (view === '3d' ? 0.58 : 0.72);
+  const pedDepth = view === '3d' ? Math.max(2.2, radius * 0.24) : Math.max(1.5, radius * 0.16);
+
+  ctx.save();
+  if (ghost) ctx.globalAlpha = 0.45;
+  else if (surrendered) ctx.globalAlpha = 1 - fallEase * 0.54;
+
+  // 1. Ground Cast Shadow & Base Pedestal Ring (skip when airborne during flight)
+  if (dropHeight <= 1) {
+    if (!ghost) {
+      ctx.beginPath();
+      ctx.ellipse(x + rx * 0.18, y + pedDepth + ry * 0.25, rx * 1.05, ry * 0.9, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.56)';
+      ctx.fill();
+    }
+
+    if (surrendered) {
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx.fill();
+      ctx.setLineDash([Math.max(2, radius * 0.24), Math.max(2, radius * 0.22)]);
+      ctx.lineWidth = Math.max(1.1, radius * 0.12);
+      ctx.strokeStyle = palette.primary;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      const wallGrad = ctx.createLinearGradient(x - rx, y, x + rx, y);
+      wallGrad.addColorStop(0, palette.mid);
+      wallGrad.addColorStop(0.4, palette.dark);
+      wallGrad.addColorStop(1, '#040914');
+
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI, false);
+      ctx.lineTo(x - rx, y + pedDepth);
+      ctx.ellipse(x, y + pedDepth, rx, ry, 0, Math.PI, 0, true);
+      ctx.closePath();
+      ctx.fillStyle = wallGrad;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#09111f';
+      ctx.fill();
+
+      if (!ghost && radius >= 8) {
+        ctx.shadowColor = palette.primary;
+        ctx.shadowBlur = radius * 0.55;
+      }
+      ctx.lineWidth = Math.max(1.2, radius * 0.13);
+      ctx.strokeStyle = palette.primary;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  // 2. Realistic Miniature Trooper Sprite (with breathing, spin-up, or disarm fall)
+  const heightMult = view === '3d' ? 2.8 : 2.15;
+  const targetH = radius * heightMult * scale;
+  const aspect = sprite.cropW / sprite.cropH;
+  const targetW = targetH * aspect;
+
+  // Spin width scaling (keeps thin minimum sliver + energy flash during 360 spin)
+  const absSpin = Math.max(0.16, Math.abs(spinFactor));
+  const spinSign = spinFactor < 0 ? -1 : 1;
+
+  // Fall topple rotation when surrounded/surrendered
+  const fallAngle = surrendered ? fallEase * (player === 'blue' ? -1.24 : 1.24) : 0;
+  const fallDropY = surrendered ? fallEase * radius * 0.35 : 0;
+
+  const anchorX = x;
+  const anchorY = y - dropHeight + bobOffset + fallDropY + radius * 0.12;
+
+  ctx.save();
+  ctx.translate(anchorX, anchorY);
+  ctx.rotate(fallAngle);
+  ctx.scale(absSpin * spinSign, 1);
+
+  const imgToUse = surrendered && fallEase > 0.45 ? sprite.dimCanvas : sprite.canvas;
+
+  if (!ghost && !surrendered && absSpin < 0.7) {
+    // Holographic spin-up flare while spinning mid-air
+    ctx.shadowColor = palette.bright;
+    ctx.shadowBlur = radius * 0.9;
+  }
+
+  ctx.drawImage(
+    imgToUse,
+    sprite.cropX,
+    sprite.cropY,
+    sprite.cropW,
+    sprite.cropH,
+    -targetW / 2,
+    -targetH,
+    targetW,
+    targetH
+  );
+  ctx.restore();
+
+  // 3. Disarm Weapon Toss & Containment Flash on Surrender
+  if (surrendered && surrenderProgress > 0 && surrenderProgress < 1) {
+    drawDisarmedRifleProp(ctx, x, y - radius * 0.65, radius / 12, surrenderProgress, -facing);
+
+    if (surrenderProgress < 0.45) {
+      const flashT = surrenderProgress / 0.45;
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx * (1 + flashT * 0.7), ry * (1 + flashT * 0.7), 0, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+      ctx.globalAlpha = (1 - flashT) * 0.85;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+  return true;
 }
 
 /**
@@ -826,6 +1031,7 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     view,
     activePlayer,
     territories,
+    effects,
     now,
   });
 
@@ -846,10 +1052,10 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     ctx.restore();
   }
 
-  // 2. Territory Polygons (shaded enclosed zones)
+  // 2. Territory Polygons (shaded enclosed zones, fading in as closing soldier arrives)
   for (const territory of territories) {
     if (territory.perimeter.length < 3) continue;
-    const age = Math.max(0, now - territory.createdAtTime);
+    const age = Math.max(0, now - territory.createdAtTime - 360);
     const animAlpha = Math.min(1, age / 420);
     const palette = TEAM_COLORS[territory.owner];
 
@@ -1015,10 +1221,10 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
   }
   ctx.restore();
 
-  // 6. Expanding Radar Pulse Rings
+  // 6. Expanding Radar Pulse Rings (triggered on soldier touchdown at DISPATCH_FLIGHT_MS)
   for (const eff of effects) {
-    const elapsed = now - eff.startedAt;
-    const duration = eff.isCapture ? 950 : 620;
+    const elapsed = now - eff.startedAt - (DISPATCH_FLIGHT_MS - 60);
+    const duration = eff.isCapture ? 880 : 580;
     if (elapsed < 0 || elapsed > duration) continue;
     const t = elapsed / duration;
     const pt = projCoord(eff.coord);
@@ -1032,7 +1238,7 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     ctx.beginPath();
     ctx.ellipse(pt.x, pt.y, rx, ry, 0, 0, Math.PI * 2);
     ctx.strokeStyle = palette.ring;
-    ctx.globalAlpha = (1 - t) * 0.75;
+    ctx.globalAlpha = (1 - t) * 0.78;
     ctx.lineWidth = Math.max(1.5, (1 - t) * 3.5);
     ctx.stroke();
 
@@ -1043,17 +1249,24 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
       ctx.beginPath();
       ctx.ellipse(pt.x, pt.y, rx2, ry2, 0, 0, Math.PI * 2);
       ctx.strokeStyle = palette.bright;
-      ctx.globalAlpha = (1 - t2) * 0.55;
+      ctx.globalAlpha = (1 - t2) * 0.58;
       ctx.lineWidth = 2;
       ctx.stroke();
     }
     ctx.restore();
   }
 
-  // 7. Soldiers (Sorted back-to-front by projected Y for clean sideways 3D painter's occlusion)
+  // 7. Soldiers (Sorted back-to-front by projected Y; airborne dispatched units render in step 7B)
   const effectByKey = new Map<string, DeploymentEffect>();
   for (const eff of effects) {
     effectByKey.set(`${eff.coord.r},${eff.coord.c}`, eff);
+  }
+
+  const captureTimeByKey = new Map<string, number>();
+  for (const territory of territories) {
+    for (const c of territory.cells) {
+      captureTimeByKey.set(`${c.r},${c.c}`, territory.createdAtTime);
+    }
   }
 
   const visibleSoldiers: { r: number; c: number; cell: CellState; pt: ProjectedPoint }[] = [];
@@ -1069,19 +1282,50 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     visibleSoldiers.sort((a, b) => a.pt.y - b.pt.y);
   }
 
+  const inFlightEffects: DeploymentEffect[] = [];
+
   for (const { r, c, cell, pt } of visibleSoldiers) {
     if (!cell.soldier) continue;
-    const surrendered = cell.capturedBy !== null;
+    const key = `${r},${c}`;
+    const eff = effectByKey.get(key);
 
-    let scale = 1;
-    let dropHeight = 0;
-    const eff = effectByKey.get(`${r},${c}`);
+    // Defer rendering airborne dispatched soldier to the parabolic flight pass
     if (eff) {
       const dt = now - eff.startedAt;
-      if (dt >= 0 && dt < 360) {
-        const progress = dt / 360;
-        scale = 0.25 + 0.75 * easeOutBack(progress);
-        dropHeight = view === '3d' ? (1 - Math.min(1, progress * 1.4)) * layout.unitRadius * 1.5 : 0;
+      if (dt >= 0 && dt < DISPATCH_FLIGHT_MS) {
+        inFlightEffects.push(eff);
+        // Draw pulsing target lock ring at destination intersection while soldier is incoming
+        const palette = TEAM_COLORS[eff.player];
+        const pulseR = layout.unitRadius * pt.scale * (0.95 + 0.2 * Math.sin(now * 0.015));
+        const pulseRy = view === '3d' ? pulseR * pitchCos : pulseR;
+        ctx.save();
+        ctx.strokeStyle = palette.ring;
+        ctx.globalAlpha = 0.72;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.ellipse(pt.x, pt.y, pulseR, pulseRy, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+    }
+
+    const surrendered = cell.capturedBy !== null;
+    let surrenderProgress = surrendered ? 1 : 0;
+    if (surrendered) {
+      const capTime = captureTimeByKey.get(key);
+      if (capTime !== undefined) {
+        const sElapsed = now - capTime - (DISPATCH_FLIGHT_MS - 180);
+        surrenderProgress = Math.max(0, Math.min(1, sElapsed / 620));
+      }
+    }
+
+    let landingScale = 1;
+    if (eff) {
+      const postDt = now - eff.startedAt - DISPATCH_FLIGHT_MS;
+      if (postDt >= 0 && postDt < 220) {
+        landingScale = 0.86 + 0.14 * easeOutBack(postDt / 220);
       }
     }
 
@@ -1089,21 +1333,105 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     if (!surrendered) {
       const phase = r * 0.9 + c * 1.3;
       bobOffset =
-        Math.sin(now * 0.0036 + phase) * Math.max(0.6, layout.unitRadius * pt.scale * 0.08);
+        Math.sin(now * 0.0036 + phase) * Math.max(0.5, layout.unitRadius * pt.scale * 0.06);
     }
 
-    if (view === '3d') {
-      draw3DSoldier(ctx, pt.x, pt.y, layout.unitRadius * pt.scale, cell.soldier, {
-        surrendered,
-        dropScale: scale,
-        dropHeight,
-        bobOffset,
-      });
-    } else {
-      draw2DSoldier(ctx, pt.x, pt.y, layout.unitRadius, cell.soldier, {
-        surrendered,
-        scale,
-        bobOffset,
+    const unitRadius = layout.unitRadius * pt.scale;
+    const drewRealistic = drawRealisticSoldierUnit(ctx, pt.x, pt.y, unitRadius, cell.soldier, view, {
+      surrendered,
+      surrenderProgress,
+      scale: landingScale,
+      bobOffset,
+    });
+
+    if (!drewRealistic) {
+      if (view === '3d') {
+        draw3DSoldier(ctx, pt.x, pt.y, unitRadius, cell.soldier, {
+          surrendered,
+          dropScale: landingScale,
+          bobOffset,
+        });
+      } else {
+        draw2DSoldier(ctx, pt.x, pt.y, layout.unitRadius, cell.soldier, {
+          surrendered,
+          scale: landingScale,
+          bobOffset,
+        });
+      }
+    }
+  }
+
+  // 7B. Dispatched Soldiers Flying From General to Battlefield with Spin-Up & Beam Trail
+  for (const eff of inFlightEffects) {
+    const dt = now - eff.startedAt;
+    const flightT = Math.max(0, Math.min(1, dt / DISPATCH_FLIGHT_MS));
+    const easeT = easeInOutCubic(flightT);
+
+    const startPt = getGeneralLaunchAnchor(width, height, view, eff.player);
+    const targetPt = projCoord(eff.coord);
+    const palette = TEAM_COLORS[eff.player];
+
+    const arcPeak = Math.min(115, Math.max(44, Math.hypot(targetPt.x - startPt.x, targetPt.y - startPt.y) * 0.24));
+    const curX = startPt.x + (targetPt.x - startPt.x) * easeT;
+    const curY = startPt.y + (targetPt.y - startPt.y) * easeT - Math.sin(flightT * Math.PI) * arcPeak;
+
+    // Glowing parabolic command beam trail behind the dispatched soldier
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const trailSteps = 10;
+    ctx.beginPath();
+    for (let i = 0; i <= trailSteps; i++) {
+      const subT = Math.max(0, flightT - (1 - i / trailSteps) * 0.35);
+      const subEase = easeInOutCubic(subT);
+      const tx = startPt.x + (targetPt.x - startPt.x) * subEase;
+      const ty =
+        startPt.y +
+        (targetPt.y - startPt.y) * subEase -
+        Math.sin(subT * Math.PI) * arcPeak;
+      if (i === 0) ctx.moveTo(tx, ty);
+      else ctx.lineTo(tx, ty);
+    }
+    ctx.strokeStyle = palette.primary;
+    ctx.globalAlpha = 0.55 * (1 - flightT * 0.45);
+    ctx.lineWidth = Math.max(2, layout.unitRadius * 0.28);
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // Spark particles trailing along the arc
+    for (let s = 1; s <= 4; s++) {
+      const st = Math.max(0, flightT - s * 0.055);
+      const se = easeInOutCubic(st);
+      const sx = startPt.x + (targetPt.x - startPt.x) * se;
+      const sy = startPt.y + (targetPt.y - startPt.y) * se - Math.sin(st * Math.PI) * arcPeak;
+      ctx.beginPath();
+      ctx.arc(sx, sy, Math.max(1.2, (5 - s) * 0.65), 0, Math.PI * 2);
+      ctx.fillStyle = palette.bright;
+      ctx.globalAlpha = (1 - s * 0.2) * 0.75;
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Spin-up scale & horizontal 360-spin animation
+    const flightRadius = layout.unitRadius * targetPt.scale;
+    const flightScale = 0.45 + 0.62 * Math.sin(flightT * Math.PI * 0.5 + 0.2);
+    const spinFactor = Math.cos(flightT * Math.PI * 4); // 2 full crisp spins!
+
+    const drewRealistic = drawRealisticSoldierUnit(
+      ctx,
+      curX,
+      curY,
+      flightRadius,
+      eff.player,
+      view,
+      {
+        scale: flightScale,
+        spinFactor,
+        dropHeight: 10,
+      }
+    );
+    if (!drewRealistic) {
+      draw2DSoldier(ctx, curX, curY, Math.max(5, flightRadius * Math.max(0.25, Math.abs(spinFactor))), eff.player, {
+        scale: flightScale,
       });
     }
   }
@@ -1152,16 +1480,32 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
       ctx.stroke();
       ctx.restore();
 
-      if (view === '3d') {
-        draw3DSoldier(ctx, pt.x, pt.y, layout.unitRadius * pt.scale, activePlayer, {
+      const unitRadius = layout.unitRadius * pt.scale;
+      const drewRealistic = drawRealisticSoldierUnit(
+        ctx,
+        pt.x,
+        pt.y,
+        unitRadius,
+        activePlayer,
+        view,
+        {
           ghost: true,
-          dropScale: 0.96,
-        });
-      } else {
-        draw2DSoldier(ctx, pt.x, pt.y, layout.unitRadius, activePlayer, {
-          ghost: true,
-          scale: 0.96,
-        });
+          scale: 0.95,
+        }
+      );
+
+      if (!drewRealistic) {
+        if (view === '3d') {
+          draw3DSoldier(ctx, pt.x, pt.y, unitRadius, activePlayer, {
+            ghost: true,
+            dropScale: 0.96,
+          });
+        } else {
+          draw2DSoldier(ctx, pt.x, pt.y, layout.unitRadius, activePlayer, {
+            ghost: true,
+            scale: 0.96,
+          });
+        }
       }
     }
   }
@@ -1175,8 +1519,8 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(148, 163, 184, 0.62)';
 
-  const topOffset = Math.max(12, layout.padBase * 0.48);
-  const leftOffset = Math.max(12, layout.padBase * 0.5);
+  const topOffset = Math.max(16, layout.padBase * 0.72);
+  const leftOffset = Math.max(14, layout.padBase * 0.56);
   const minimapClearanceY = layout.zoom > 1.04 ? height - 94 : height - 10;
 
   for (let c = minVisibleC; c <= maxVisibleC; c++) {
