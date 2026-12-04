@@ -1,4 +1,5 @@
 import type {
+  BoardEra,
   BoardSize,
   BoardView,
   CellState,
@@ -15,9 +16,15 @@ import {
 } from './drawGenerals';
 import { getProcessedSprite } from './spriteLoader';
 
-const SOLDIER_SPRITE_PATHS: Record<Player, string> = {
-  blue: './soldiers/soldier-blue.png',
-  red: './soldiers/soldier-red.png',
+const SOLDIER_SPRITE_PATHS: Record<BoardEra, Record<Player, string>> = {
+  modern: {
+    blue: './soldiers/soldier-blue.png',
+    red: './soldiers/soldier-red.png',
+  },
+  classic: {
+    blue: './soldiers/classic-soldier-blue.png',
+    red: './soldiers/classic-soldier-red.png',
+  },
 };
 
 export interface BoardCamera {
@@ -52,34 +59,41 @@ export interface RenderBoardParams {
   canInteract: boolean;
   camera: BoardCamera;
   view: BoardView;
+  era?: BoardEra;
   tilt?: TiltConfig;
   now: number;
 }
 
 const TEAM_COLORS = {
   blue: {
-    primary: '#38bdf8',
-    bright: '#bae6fd',
-    mid: '#0284c7',
-    dark: '#0c4a6e',
-    visor: '#e0f2fe',
-    fillAlpha: 'rgba(56, 189, 248, 0.16)',
-    borderAlpha: 'rgba(56, 189, 248, 0.58)',
-    link: 'rgba(56, 189, 248, 0.62)',
-    linkGlow: 'rgba(14, 165, 233, 0.25)',
-    ring: 'rgba(56, 189, 248, 0.85)',
+    primary: '#7dd3fc',
+    bright: '#f0f9ff',
+    mid: '#38bdf8',
+    dark: '#0284c7',
+    visor: '#ffffff',
+    pedTop: '#e0f2fe',
+    pedInner: '#38bdf8',
+    pedOuter: '#0369a1',
+    fillAlpha: 'rgba(125, 211, 252, 0.18)',
+    borderAlpha: 'rgba(125, 211, 252, 0.7)',
+    link: 'rgba(125, 211, 252, 0.72)',
+    linkGlow: 'rgba(56, 189, 248, 0.28)',
+    ring: 'rgba(125, 211, 252, 0.9)',
   },
   red: {
-    primary: '#fb7185',
-    bright: '#fecdd3',
-    mid: '#e11d48',
-    dark: '#881337',
+    primary: '#e11d48',
+    bright: '#fb7185',
+    mid: '#9f1239',
+    dark: '#2a0612',
     visor: '#ffe4e6',
-    fillAlpha: 'rgba(244, 63, 94, 0.16)',
-    borderAlpha: 'rgba(251, 113, 133, 0.58)',
-    link: 'rgba(251, 113, 133, 0.62)',
-    linkGlow: 'rgba(244, 63, 94, 0.25)',
-    ring: 'rgba(251, 113, 133, 0.85)',
+    pedTop: '#16040a',
+    pedInner: '#0d0206',
+    pedOuter: '#4c0519',
+    fillAlpha: 'rgba(225, 29, 72, 0.17)',
+    borderAlpha: 'rgba(225, 29, 72, 0.65)',
+    link: 'rgba(225, 29, 72, 0.66)',
+    linkGlow: 'rgba(159, 18, 57, 0.28)',
+    ring: 'rgba(225, 29, 72, 0.88)',
   },
 } as const;
 
@@ -299,7 +313,8 @@ function drawDisarmedRifleProp(
   y: number,
   scale: number,
   tFall: number,
-  facing: number
+  facing: number,
+  era: BoardEra = 'modern'
 ): void {
   if (tFall <= 0 || tFall >= 0.92) return;
   const arcX = x + facing * (8 + tFall * 18) * scale;
@@ -311,18 +326,33 @@ function drawDisarmedRifleProp(
   ctx.translate(arcX, arcY);
   ctx.rotate(rot);
   ctx.globalAlpha = alpha * 0.92;
-  ctx.strokeStyle = '#94a3b8';
-  ctx.fillStyle = '#1e293b';
   ctx.lineWidth = Math.max(1, 1.3 * scale);
-  // Stylized compact rifle receiver + barrel
-  ctx.beginPath();
-  ctx.roundRect(-8 * scale, -1.8 * scale, 12 * scale, 3.2 * scale, 1);
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(4 * scale, -0.5 * scale);
-  ctx.lineTo(11 * scale, -0.5 * scale);
-  ctx.stroke();
+  if (era === 'classic') {
+    // 18th-century wooden & brass flintlock musket with bayonet
+    ctx.fillStyle = '#78350f';
+    ctx.strokeStyle = '#d97706';
+    ctx.beginPath();
+    ctx.roundRect(-10 * scale, -1.5 * scale, 14 * scale, 2.8 * scale, 1);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.beginPath();
+    ctx.moveTo(4 * scale, -0.4 * scale);
+    ctx.lineTo(15 * scale, -0.4 * scale);
+    ctx.stroke();
+  } else {
+    ctx.strokeStyle = '#94a3b8';
+    ctx.fillStyle = '#1e293b';
+    // Stylized compact rifle receiver + barrel
+    ctx.beginPath();
+    ctx.roundRect(-8 * scale, -1.8 * scale, 12 * scale, 3.2 * scale, 1);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(4 * scale, -0.5 * scale);
+    ctx.lineTo(11 * scale, -0.5 * scale);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -338,6 +368,7 @@ function drawRealisticSoldierUnit(
   player: Player,
   view: BoardView,
   options: {
+    era?: BoardEra;
     surrendered?: boolean;
     surrenderProgress?: number; // 0 = upright just captured, 1 = fallen & disarmed
     ghost?: boolean;
@@ -348,7 +379,8 @@ function drawRealisticSoldierUnit(
   } = {}
 ): boolean {
   if (radius < 7.2) return false;
-  const sprite = getProcessedSprite(SOLDIER_SPRITE_PATHS[player]);
+  const era = options.era ?? 'modern';
+  const sprite = getProcessedSprite(SOLDIER_SPRITE_PATHS[era][player]);
   if (!sprite) return false;
 
   const {
@@ -395,8 +427,8 @@ function drawRealisticSoldierUnit(
     } else {
       const wallGrad = ctx.createLinearGradient(x - rx, y, x + rx, y);
       wallGrad.addColorStop(0, palette.mid);
-      wallGrad.addColorStop(0.4, palette.dark);
-      wallGrad.addColorStop(1, '#040914');
+      wallGrad.addColorStop(0.45, palette.dark);
+      wallGrad.addColorStop(1, player === 'blue' ? '#075985' : '#050103');
 
       ctx.beginPath();
       ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI, false);
@@ -408,15 +440,19 @@ function drawRealisticSoldierUnit(
 
       ctx.beginPath();
       ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#09111f';
+      const discGrad = ctx.createRadialGradient(x, y - ry * 0.15, rx * 0.12, x, y, rx);
+      discGrad.addColorStop(0, palette.pedTop);
+      discGrad.addColorStop(0.55, palette.pedInner);
+      discGrad.addColorStop(1, palette.pedOuter);
+      ctx.fillStyle = discGrad;
       ctx.fill();
 
       if (!ghost && radius >= 8) {
         ctx.shadowColor = palette.primary;
-        ctx.shadowBlur = radius * 0.55;
+        ctx.shadowBlur = radius * (player === 'blue' ? 0.72 : 0.45);
       }
-      ctx.lineWidth = Math.max(1.2, radius * 0.13);
-      ctx.strokeStyle = palette.primary;
+      ctx.lineWidth = Math.max(1.3, radius * 0.15);
+      ctx.strokeStyle = player === 'blue' ? palette.bright : palette.primary;
       ctx.stroke();
       ctx.shadowBlur = 0;
     }
@@ -447,7 +483,7 @@ function drawRealisticSoldierUnit(
   const imgToUse = surrendered && fallEase > 0.45 ? sprite.dimCanvas : sprite.canvas;
 
   if (!ghost && !surrendered && absSpin < 0.7) {
-    // Holographic spin-up flare while spinning mid-air
+    // Spin-up flare while spinning mid-air
     ctx.shadowColor = palette.bright;
     ctx.shadowBlur = radius * 0.9;
   }
@@ -467,7 +503,7 @@ function drawRealisticSoldierUnit(
 
   // 3. Disarm Weapon Toss & Containment Flash on Surrender
   if (surrendered && surrenderProgress > 0 && surrenderProgress < 1) {
-    drawDisarmedRifleProp(ctx, x, y - radius * 0.65, radius / 12, surrenderProgress, -facing);
+    drawDisarmedRifleProp(ctx, x, y - radius * 0.65, radius / 12, surrenderProgress, -facing, era);
 
     if (surrenderProgress < 0.45) {
       const flashT = surrenderProgress / 0.45;
@@ -523,9 +559,9 @@ function draw2DSoldier(
     ctx.setLineDash([]);
   } else {
     const grad = ctx.createRadialGradient(0, -radius * 0.2, radius * 0.1, 0, 0, radius);
-    grad.addColorStop(0, '#0f172a');
-    grad.addColorStop(0.75, '#090f1d');
-    grad.addColorStop(1, palette.dark);
+    grad.addColorStop(0, palette.pedTop);
+    grad.addColorStop(0.7, palette.pedInner);
+    grad.addColorStop(1, palette.pedOuter);
     ctx.fillStyle = grad;
     ctx.fill();
 
@@ -534,7 +570,7 @@ function draw2DSoldier(
       ctx.shadowBlur = radius * 0.6;
     }
     ctx.lineWidth = Math.max(1.2, radius * 0.15);
-    ctx.strokeStyle = palette.primary;
+    ctx.strokeStyle = player === 'blue' ? palette.bright : palette.primary;
     ctx.stroke();
     ctx.shadowBlur = 0;
   }
@@ -675,10 +711,10 @@ function draw3DSoldier(
     // Top pedestal disc
     ctx.beginPath();
     ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-    const topGrad = ctx.createRadialGradient(x - rx * 0.25, y - ry * 0.25, rx * 0.1, x, y, rx);
-    topGrad.addColorStop(0, '#1e293b');
-    topGrad.addColorStop(0.75, '#0b1324');
-    topGrad.addColorStop(1, palette.dark);
+    const topGrad = ctx.createRadialGradient(x - rx * 0.2, y - ry * 0.2, rx * 0.1, x, y, rx);
+    topGrad.addColorStop(0, palette.pedTop);
+    topGrad.addColorStop(0.65, palette.pedInner);
+    topGrad.addColorStop(1, palette.pedOuter);
     ctx.fillStyle = topGrad;
     ctx.fill();
 
@@ -687,7 +723,7 @@ function draw3DSoldier(
       ctx.shadowBlur = radius * 0.55;
     }
     ctx.lineWidth = Math.max(1.3, radius * 0.14);
-    ctx.strokeStyle = palette.primary;
+    ctx.strokeStyle = player === 'blue' ? palette.bright : palette.primary;
     ctx.stroke();
     ctx.shadowBlur = 0;
   }
@@ -966,6 +1002,161 @@ function drawMinimap(
   ctx.restore();
 }
 
+/**
+ * Draws very subtle battlefield terrain (soft elevation contours, winding valley river,
+ * ridge shading, and micro-features) directly beneath the grid lines in both 2D and 3D views.
+ * Opacities are intentionally muted so the grid intersections and units always dominate.
+ */
+function drawSubtleTerrain(
+  ctx: CanvasRenderingContext2D,
+  layout: BoardLayout,
+  era: BoardEra,
+  proj: (fx: number, fy: number) => ProjectedPoint
+): void {
+  const bPt = (u: number, v: number) =>
+    proj(layout.originX + u * layout.boardSpan, layout.originY + v * layout.boardSpan);
+
+  const fTL = bPt(0, 0);
+  const fTR = bPt(1, 0);
+  const fBR = bPt(1, 1);
+  const fBL = bPt(0, 1);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(fTL.x, fTL.y);
+  ctx.lineTo(fTR.x, fTR.y);
+  ctx.lineTo(fBR.x, fBR.y);
+  ctx.lineTo(fBL.x, fBL.y);
+  ctx.closePath();
+  ctx.clip();
+
+  // 1. Subtle ground field tone wash
+  const fieldCenter = bPt(0.5, 0.5);
+  const fieldRadius = Math.max(layout.boardSpan * 0.72, 60);
+  const fieldGrad = ctx.createRadialGradient(
+    fieldCenter.x,
+    fieldCenter.y,
+    fieldRadius * 0.1,
+    fieldCenter.x,
+    fieldCenter.y,
+    fieldRadius
+  );
+  if (era === 'classic') {
+    fieldGrad.addColorStop(0, 'rgba(66, 86, 52, 0.13)');
+    fieldGrad.addColorStop(0.6, 'rgba(54, 62, 42, 0.08)');
+    fieldGrad.addColorStop(1, 'rgba(28, 24, 18, 0.04)');
+  } else {
+    fieldGrad.addColorStop(0, 'rgba(20, 48, 60, 0.14)');
+    fieldGrad.addColorStop(0.65, 'rgba(15, 34, 46, 0.08)');
+    fieldGrad.addColorStop(1, 'rgba(9, 17, 31, 0.03)');
+  }
+  ctx.fillStyle = fieldGrad;
+  ctx.fillRect(
+    Math.min(fTL.x, fBL.x) - 20,
+    Math.min(fTL.y, fTR.y) - 20,
+    Math.max(fTR.x, fBR.x) - Math.min(fTL.x, fBL.x) + 40,
+    Math.max(fBL.y, fBR.y) - Math.min(fTL.y, fTR.y) + 40
+  );
+
+  // 2. Subtle Winding Valley River / Stream crossing diagonally
+  const riverSteps = 28;
+  const upperBank: ProjectedPoint[] = [];
+  const lowerBank: ProjectedPoint[] = [];
+  for (let i = 0; i <= riverSteps; i++) {
+    const u = -0.04 + (i / riverSteps) * 1.08;
+    const centerV =
+      0.66 - u * 0.32 + Math.sin(u * Math.PI * 2.1 + 0.4) * 0.065 + Math.cos(u * 9.0) * 0.015;
+    const halfW = 0.022 + 0.008 * Math.sin(u * 6.2);
+    upperBank.push(bPt(u, centerV - halfW));
+    lowerBank.push(bPt(u, centerV + halfW));
+  }
+
+  ctx.beginPath();
+  upperBank.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+  for (let i = lowerBank.length - 1; i >= 0; i--) {
+    ctx.lineTo(lowerBank[i].x, lowerBank[i].y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = era === 'classic' ? 'rgba(56, 118, 152, 0.11)' : 'rgba(14, 116, 144, 0.12)';
+  ctx.fill();
+
+  ctx.strokeStyle = era === 'classic' ? 'rgba(147, 197, 253, 0.075)' : 'rgba(56, 189, 248, 0.075)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  upperBank.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+  ctx.stroke();
+
+  // Subtle central ford / bridge crossing hint around mid-river
+  const fordA = bPt(0.47, 0.475);
+  const fordB = bPt(0.53, 0.525);
+  ctx.strokeStyle = era === 'classic' ? 'rgba(217, 179, 110, 0.13)' : 'rgba(148, 163, 184, 0.12)';
+  ctx.lineWidth = Math.max(2, layout.step * 0.12 * fordA.scale);
+  ctx.beginPath();
+  ctx.moveTo(fordA.x, fordA.y);
+  ctx.lineTo(fordB.x, fordB.y);
+  ctx.stroke();
+
+  // 3. Soft Topographic Hills & Concentric Elevation Contours
+  const hills = [
+    { cu: 0.25, cv: 0.27, rx: 0.18, ry: 0.14, rot: -0.35, seed: 1.1 },
+    { cu: 0.76, cv: 0.74, rx: 0.19, ry: 0.15, rot: 0.45, seed: 2.7 },
+    { cu: 0.78, cv: 0.21, rx: 0.12, ry: 0.09, rot: 0.2, seed: 4.3 },
+    { cu: 0.21, cv: 0.80, rx: 0.13, ry: 0.10, rot: -0.2, seed: 5.8 },
+  ];
+
+  const ringStroke =
+    era === 'classic' ? 'rgba(214, 180, 120, 0.085)' : 'rgba(103, 232, 249, 0.068)';
+  const hillFill =
+    era === 'classic' ? 'rgba(84, 108, 62, 0.045)' : 'rgba(34, 82, 92, 0.045)';
+
+  for (const h of hills) {
+    const cosR = Math.cos(h.rot);
+    const sinR = Math.sin(h.rot);
+
+    for (let level = 0; level < 4; level++) {
+      const s = 1 - level * 0.22;
+      const pts = 24;
+      ctx.beginPath();
+      for (let i = 0; i <= pts; i++) {
+        const theta = (i / pts) * Math.PI * 2;
+        const wobble =
+          1 +
+          0.11 * Math.sin(theta * 3 + h.seed) +
+          0.06 * Math.cos(theta * 5 - h.seed * 1.4);
+        const lx = Math.cos(theta) * h.rx * s * wobble;
+        const ly = Math.sin(theta) * h.ry * s * wobble;
+        const u = h.cu + lx * cosR - ly * sinR;
+        const v = h.cv + lx * sinR + ly * cosR;
+        const pt = bPt(u, v);
+        if (i === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = hillFill;
+      ctx.fill();
+      ctx.strokeStyle = ringStroke;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  // 4. Faint Battlefield Micro-Stipples / Trench & Woodland Ticks
+  const dotColor =
+    era === 'classic' ? 'rgba(163, 184, 128, 0.09)' : 'rgba(148, 163, 184, 0.075)';
+  ctx.fillStyle = dotColor;
+  for (let i = 0; i < 36; i++) {
+    const u = ((i * 37 + 13) % 94) / 100 + 0.03;
+    const v = ((i * 53 + 29) % 94) / 100 + 0.03;
+    const pt = bPt(u, v);
+    const rDot = Math.max(0.9, 1.5 * pt.scale);
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, rDot, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
 export function renderTacticalBoard(params: RenderBoardParams): void {
   const {
     ctx,
@@ -981,6 +1172,7 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     canInteract,
     camera,
     view,
+    era = 'modern',
     tilt = DEFAULT_TILT,
     now,
   } = params;
@@ -1029,6 +1221,7 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     height,
     layout,
     view,
+    era,
     activePlayer,
     territories,
     effects,
@@ -1051,6 +1244,9 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     }
     ctx.restore();
   }
+
+  // 1B. Subtle Topographic Battlefield Terrain Under Grid
+  drawSubtleTerrain(ctx, layout, era, proj);
 
   // 2. Territory Polygons (shaded enclosed zones, fading in as closing soldier arrives)
   for (const territory of territories) {
@@ -1338,6 +1534,7 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
 
     const unitRadius = layout.unitRadius * pt.scale;
     const drewRealistic = drawRealisticSoldierUnit(ctx, pt.x, pt.y, unitRadius, cell.soldier, view, {
+      era,
       surrendered,
       surrenderProgress,
       scale: landingScale,
@@ -1424,6 +1621,7 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
       eff.player,
       view,
       {
+        era,
         scale: flightScale,
         spinFactor,
         dropHeight: 10,
@@ -1489,6 +1687,7 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
         activePlayer,
         view,
         {
+          era,
           ghost: true,
           scale: 0.95,
         }

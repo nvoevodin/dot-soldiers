@@ -11,6 +11,7 @@ import {
   Link2,
   Music,
   Play,
+  Shield,
   SkipForward,
   Swords,
   Users,
@@ -18,12 +19,13 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { TrackInfo } from '../audio/music';
-import type { BoardSize, BoardView, GameMode } from '../types/game';
+import type { BoardEra, BoardSize, BoardView, GameMode } from '../types/game';
 
 interface MainMenuProps {
   selectedSize: BoardSize;
   selectedMode: GameMode;
   selectedView: BoardView;
+  selectedEra: BoardEra;
   soundEnabled: boolean;
   musicEnabled: boolean;
   trackInfo: TrackInfo;
@@ -31,6 +33,7 @@ interface MainMenuProps {
   onSelectSize: (size: BoardSize) => void;
   onSelectMode: (mode: GameMode) => void;
   onSelectView: (view: BoardView) => void;
+  onSelectEra: (era: BoardEra) => void;
   onToggleSound: () => void;
   onToggleMusic: () => void;
   onNextTrack: () => void;
@@ -97,6 +100,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   selectedSize,
   selectedMode,
   selectedView,
+  selectedEra,
   soundEnabled,
   musicEnabled,
   trackInfo,
@@ -104,6 +108,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onSelectSize,
   onSelectMode,
   onSelectView,
+  onSelectEra,
   onToggleSound,
   onToggleMusic,
   onNextTrack,
@@ -336,7 +341,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
             {/* Camera View Version */}
             <div className="flex items-center justify-between gap-3">
-              <span className="font-mono text-[10px] tracking-wider text-slate-400 uppercase">
+              <span className="w-20 shrink-0 font-mono text-[10px] tracking-wider text-slate-400 uppercase">
                 Perspective
               </span>
               <div className="grid flex-1 grid-cols-2 gap-1.5">
@@ -363,6 +368,39 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 >
                   <Box className="h-3.5 w-3.5" />
                   <span>3D Table</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Army & General Era */}
+            <div className="flex items-center justify-between gap-3">
+              <span className="w-20 shrink-0 font-mono text-[10px] tracking-wider text-slate-400 uppercase">
+                Troop Era
+              </span>
+              <div className="grid flex-1 grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onSelectEra('modern')}
+                  className={`game-cut-sm flex items-center justify-center gap-1.5 border py-1.5 font-mono text-xs font-bold uppercase transition ${
+                    selectedEra === 'modern'
+                      ? 'border-sky-400/80 bg-sky-500/20 text-sky-200'
+                      : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Crosshair className="h-3.5 w-3.5" />
+                  <span>Modern Era</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectEra('classic')}
+                  className={`game-cut-sm flex items-center justify-center gap-1.5 border py-1.5 font-mono text-xs font-bold uppercase transition ${
+                    selectedEra === 'classic'
+                      ? 'border-amber-400/80 bg-amber-500/20 text-amber-200'
+                      : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Shield className="h-3.5 w-3.5" />
+                  <span>Classic (17–18c)</span>
                 </button>
               </div>
             </div>

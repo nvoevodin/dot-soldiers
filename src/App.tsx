@@ -31,6 +31,7 @@ import {
   undoLastMove,
 } from './engine/rules';
 import type {
+  BoardEra,
   BoardSize,
   BoardView,
   Coord,
@@ -89,6 +90,7 @@ export default function App() {
   const gameStateRef = useRef(gameState);
   gameStateRef.current = gameState;
   const [boardView, setBoardView] = useState<BoardView>(initialConfig.current.view);
+  const [boardEra, setBoardEra] = useState<BoardEra>(initialConfig.current.era);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [musicEnabled, setMusicEnabled] = useState(true);
   const [trackInfo, setTrackInfo] = useState<TrackInfo>(() => music.getCurrentTrackInfo());
@@ -111,8 +113,8 @@ export default function App() {
   useEffect(() => {
     const activeSize = screen === 'game' ? gameState.size : menuSize;
     const activeMode = screen === 'game' ? gameState.mode : menuMode;
-    syncUrlConfig(activeSize, activeMode, boardView);
-  }, [screen, gameState.size, gameState.mode, menuSize, menuMode, boardView]);
+    syncUrlConfig(activeSize, activeMode, boardView, boardEra);
+  }, [screen, gameState.size, gameState.mode, menuSize, menuMode, boardView, boardEra]);
 
   // Keep audio engines synced with toggles & start background music on first user gesture
   useEffect(() => {
@@ -252,7 +254,7 @@ export default function App() {
   const handleCopyShareLink = useCallback(async () => {
     const activeSize = screen === 'game' ? gameState.size : menuSize;
     const activeMode = screen === 'game' ? gameState.mode : menuMode;
-    const shareUrl = syncUrlConfig(activeSize, activeMode, boardView);
+    const shareUrl = syncUrlConfig(activeSize, activeMode, boardView, boardEra);
     try {
       await navigator.clipboard.writeText(shareUrl);
       setLinkCopied(true);
@@ -260,7 +262,7 @@ export default function App() {
     } catch {
       // Clipboard API fallback ignored if unavailable
     }
-  }, [boardView, gameState.mode, gameState.size, menuMode, menuSize, screen]);
+  }, [boardEra, boardView, gameState.mode, gameState.size, menuMode, menuSize, screen]);
 
   const handleEnterMenu = useCallback(() => {
     music.unlockAndStart();
@@ -315,6 +317,7 @@ export default function App() {
           selectedSize={menuSize}
           selectedMode={menuMode}
           selectedView={boardView}
+          selectedEra={boardEra}
           soundEnabled={soundEnabled}
           musicEnabled={musicEnabled}
           trackInfo={trackInfo}
@@ -322,6 +325,7 @@ export default function App() {
           onSelectSize={setMenuSize}
           onSelectMode={setMenuMode}
           onSelectView={setBoardView}
+          onSelectEra={setBoardEra}
           onToggleSound={() => setSoundEnabled((s) => !s)}
           onToggleMusic={() => setMusicEnabled((m) => !m)}
           onNextTrack={() => music.nextTrack()}
@@ -450,6 +454,37 @@ export default function App() {
                 </button>
               </div>
 
+              <div
+                className="flex items-center rounded-md border border-slate-800 bg-slate-950/90 p-0.5"
+                role="group"
+                aria-label="Army Era"
+              >
+                <button
+                  type="button"
+                  onClick={() => setBoardEra('modern')}
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold transition ${
+                    boardEra === 'modern'
+                      ? 'bg-sky-500/20 text-sky-200'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                  title="Modern Tactical Troops"
+                >
+                  Modern
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBoardEra('classic')}
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold transition ${
+                    boardEra === 'classic'
+                      ? 'bg-amber-500/20 text-amber-200'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                  title="Classic 17–18th Century Generals & Musketeers"
+                >
+                  Classic
+                </button>
+              </div>
+
               <button
                 type="button"
                 onClick={handleCopyShareLink}
@@ -568,6 +603,7 @@ export default function App() {
           <TacticalBoardCanvas
             size={gameState.size}
             view={boardView}
+            era={boardEra}
             grid={gameState.grid}
             territories={gameState.territories}
             activePlayer={gameState.activePlayer}

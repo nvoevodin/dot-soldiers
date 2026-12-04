@@ -1,4 +1,10 @@
-import type { BoardView, DeploymentEffect, Player, TerritoryPolygon } from '../types/game';
+import type {
+  BoardEra,
+  BoardView,
+  DeploymentEffect,
+  Player,
+  TerritoryPolygon,
+} from '../types/game';
 import type { BoardLayout } from './drawBoard';
 import { getProcessedSprite } from './spriteLoader';
 
@@ -10,41 +16,54 @@ interface GeneralRenderOptions {
   height: number;
   layout: BoardLayout;
   view: BoardView;
+  era: BoardEra;
   activePlayer: Player;
   territories: TerritoryPolygon[];
   effects: DeploymentEffect[];
   now: number;
 }
 
-const SPRITE_PATHS: Record<Player, string> = {
-  blue: './generals/general-blue.png',
-  red: './generals/general-red.png',
+const SPRITE_PATHS: Record<BoardEra, Record<Player, string>> = {
+  modern: {
+    blue: './generals/general-blue.png',
+    red: './generals/general-red.png',
+  },
+  classic: {
+    blue: './generals/classic-general-blue.png',
+    red: './generals/classic-general-red.png',
+  },
 };
 
 const GENERAL_PALETTES = {
   blue: {
-    primary: '#38bdf8',
-    bright: '#bae6fd',
-    mid: '#0284c7',
-    dark: '#082f49',
-    coat: '#0f2942',
+    primary: '#7dd3fc',
+    bright: '#f0f9ff',
+    mid: '#38bdf8',
+    dark: '#0369a1',
+    coat: '#0ea5e9',
     gold: '#fbbf24',
-    visor: '#e0f2fe',
-    glow: 'rgba(56, 189, 248, 0.42)',
+    visor: '#ffffff',
+    glow: 'rgba(125, 211, 252, 0.45)',
     opticNorm: { x: 0.56, y: 0.145 },
-    holoNorm: { x: 0.86, y: 0.34 },
+    holoNorm: {
+      modern: { x: 0.86, y: 0.34 },
+      classic: { x: 0.80, y: 0.30 },
+    },
   },
   red: {
-    primary: '#fb7185',
-    bright: '#fecdd3',
-    mid: '#e11d48',
-    dark: '#4c0519',
-    coat: '#3b0d1d',
+    primary: '#e11d48',
+    bright: '#fb7185',
+    mid: '#9f1239',
+    dark: '#2a0612',
+    coat: '#1c060e',
     gold: '#fbbf24',
     visor: '#ffe4e6',
-    glow: 'rgba(251, 113, 133, 0.42)',
+    glow: 'rgba(225, 29, 72, 0.42)',
     opticNorm: { x: 0.44, y: 0.145 },
-    holoNorm: { x: 0.15, y: 0.62 },
+    holoNorm: {
+      modern: { x: 0.15, y: 0.62 },
+      classic: { x: 0.22, y: 0.32 },
+    },
   },
 } as const;
 
@@ -167,6 +186,7 @@ function drawSingleGeneral(
   y: number,
   scale: number,
   player: Player,
+  era: BoardEra,
   options: {
     isActiveTurn: boolean;
     justCaptured: boolean;
@@ -190,14 +210,14 @@ function drawSingleGeneral(
 
   const plinthY = 66;
 
-  // 1. Holographic Command Plinth & Ground Shadow
+  // 1. Command Plinth & Ground Shadow
   ctx.beginPath();
   ctx.ellipse(0, plinthY + 6, 40, 14, 0, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
   ctx.fill();
 
   const pedGrad = ctx.createLinearGradient(-36, plinthY - 2, 36, plinthY + 10);
-  pedGrad.addColorStop(0, pal.mid);
+  pedGrad.addColorStop(0, era === 'classic' ? '#92400e' : pal.mid);
   pedGrad.addColorStop(0.5, pal.dark);
   pedGrad.addColorStop(1, '#020617');
   ctx.beginPath();
@@ -210,21 +230,24 @@ function drawSingleGeneral(
 
   ctx.beginPath();
   ctx.ellipse(0, plinthY, 36, 11, 0, 0, Math.PI * 2);
-  ctx.fillStyle = '#070e1c';
+  ctx.fillStyle = player === 'blue' ? '#0c233a' : '#090306';
   ctx.fill();
   ctx.save();
   ctx.shadowColor = pal.primary;
   ctx.shadowBlur = isActiveTurn || dispatchSurge > 0.1 ? 20 : 7;
   ctx.lineWidth = isActiveTurn || dispatchSurge > 0.1 ? 2.1 : 1.25;
-  ctx.strokeStyle = pal.primary;
+  ctx.strokeStyle = era === 'classic' ? pal.gold : pal.primary;
   ctx.stroke();
   ctx.restore();
 
-  // Upward volumetric hologram light cone when commanding or dispatching
+  // Upward light aura when commanding or dispatching
   if (isActiveTurn || justCaptured || dispatchSurge > 0.05) {
     const beamGrad = ctx.createLinearGradient(0, plinthY, 0, -90);
-    beamGrad.addColorStop(0, pal.glow);
-    beamGrad.addColorStop(0.55, 'rgba(56, 189, 248, 0.06)');
+    beamGrad.addColorStop(0, era === 'classic' ? 'rgba(251, 191, 36, 0.24)' : pal.glow);
+    beamGrad.addColorStop(
+      0.55,
+      era === 'classic' ? 'rgba(251, 191, 36, 0.04)' : 'rgba(56, 189, 248, 0.06)'
+    );
     beamGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = beamGrad;
     ctx.beginPath();
@@ -234,13 +257,13 @@ function drawSingleGeneral(
     ctx.lineTo(30, plinthY - 1);
     ctx.closePath();
     ctx.globalAlpha =
-      alpha * Math.max(justCaptured ? 0.42 : 0.16 + 0.14 * activePulse, dispatchSurge * 0.46);
+      alpha * Math.max(justCaptured ? 0.36 : 0.14 + 0.12 * activePulse, dispatchSurge * 0.42);
     ctx.fill();
     ctx.globalAlpha = alpha;
   }
 
   // 2. Realistic Illustrated General Sprite + Split-Zone Breathing & Dispatch Lean
-  const sprite = getProcessedSprite(SPRITE_PATHS[player]);
+  const sprite = getProcessedSprite(SPRITE_PATHS[era][player]);
   if (sprite) {
     const targetH = 166;
     const aspect = sprite.cropW / sprite.cropH;
@@ -297,34 +320,37 @@ function drawSingleGeneral(
     ctx.restore();
     ctx.restore();
 
-    // Live animated tactical eyepiece glint
-    const opticX = drawX + targetW * pal.opticNorm.x + upperSwayX;
-    const opticY =
-      dstSplitY - targetH * splitRatio + targetH * pal.opticNorm.y * upperBreathScaleY;
-    const opticRadius = isActiveTurn || dispatchSurge > 0.1 ? 7.5 + 3 * activePulse : 4.5;
-
+    // Live animated tactical eyepiece glint (Modern cyber-officers only)
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const opticGrad = ctx.createRadialGradient(opticX, opticY, 0.5, opticX, opticY, opticRadius);
-    opticGrad.addColorStop(0, pal.visor);
-    opticGrad.addColorStop(0.45, pal.glow);
-    opticGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = opticGrad;
-    ctx.beginPath();
-    ctx.arc(opticX, opticY, opticRadius, 0, Math.PI * 2);
-    ctx.fill();
+    if (era === 'modern') {
+      const opticX = drawX + targetW * pal.opticNorm.x + upperSwayX;
+      const opticY =
+        dstSplitY - targetH * splitRatio + targetH * pal.opticNorm.y * upperBreathScaleY;
+      const opticRadius = isActiveTurn || dispatchSurge > 0.1 ? 7.5 + 3 * activePulse : 4.5;
 
-    // Animated holo-pad / command baton flare & dispatch burst
-    const holoX = drawX + targetW * pal.holoNorm.x + upperSwayX;
+      const opticGrad = ctx.createRadialGradient(opticX, opticY, 0.5, opticX, opticY, opticRadius);
+      opticGrad.addColorStop(0, pal.visor);
+      opticGrad.addColorStop(0.45, pal.glow);
+      opticGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = opticGrad;
+      ctx.beginPath();
+      ctx.arc(opticX, opticY, opticRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Animated command origin (holo-pad in modern; brass spyglass / saber glint in classic)
+    const handNorm = pal.holoNorm[era];
+    const holoX = drawX + targetW * handNorm.x + upperSwayX;
     const holoY =
-      dstSplitY - targetH * splitRatio + targetH * pal.holoNorm.y * upperBreathScaleY;
+      dstSplitY - targetH * splitRatio + targetH * handNorm.y * upperBreathScaleY;
 
     if (dispatchProgress !== null && dispatchProgress < 0.85) {
       const burstT = dispatchProgress / 0.85;
       const burstR = 6 + burstT * 34;
       ctx.beginPath();
       ctx.arc(holoX, holoY, burstR, 0, Math.PI * 2);
-      ctx.strokeStyle = pal.bright;
+      ctx.strokeStyle = era === 'classic' ? pal.gold : pal.bright;
       ctx.globalAlpha = alpha * (1 - burstT) * 0.9;
       ctx.lineWidth = 2.4;
       ctx.stroke();
@@ -340,8 +366,8 @@ function drawSingleGeneral(
         } else {
           ctx.arc(holoX, holoY, arcR, Math.PI - 0.55, Math.PI + 0.55);
         }
-        ctx.strokeStyle = pal.primary;
-        ctx.globalAlpha = alpha * (1 - waveT) * 0.72;
+        ctx.strokeStyle = era === 'classic' ? pal.gold : pal.primary;
+        ctx.globalAlpha = alpha * (1 - waveT) * (era === 'classic' ? 0.5 : 0.72);
         ctx.lineWidth = 1.6;
         ctx.stroke();
       }
@@ -352,7 +378,7 @@ function drawSingleGeneral(
         const my = holoY - mt * 34;
         ctx.beginPath();
         ctx.arc(mx, my, 1.4, 0, Math.PI * 2);
-        ctx.fillStyle = pal.bright;
+        ctx.fillStyle = era === 'classic' ? pal.gold : pal.bright;
         ctx.globalAlpha = alpha * Math.sin(mt * Math.PI) * 0.8;
         ctx.fill();
       }
@@ -370,7 +396,17 @@ function drawSingleGeneral(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = isActiveTurn ? pal.bright : 'rgba(148, 163, 184, 0.68)';
-  ctx.fillText(player === 'blue' ? 'GEN. BLUE' : 'GEN. RED', 0, plinthY + 21);
+  ctx.fillText(
+    era === 'classic'
+      ? player === 'blue'
+        ? 'MARSHAL BLUE'
+        : 'MARSHAL RED'
+      : player === 'blue'
+        ? 'GEN. BLUE'
+        : 'GEN. RED',
+    0,
+    plinthY + 21
+  );
 
   ctx.restore();
 }
@@ -380,7 +416,7 @@ function drawSingleGeneral(
  * whenever horizontal viewport space permits.
  */
 export function drawBattlefieldGenerals(opts: GeneralRenderOptions): void {
-  const { ctx, width, height, layout, view, activePlayer, territories, effects, now } = opts;
+  const { ctx, width, height, layout, view, era, activePlayer, territories, effects, now } = opts;
 
   const geom = getGeneralFlankGeometry(width, height, view);
   if (!geom.visible) {
@@ -410,7 +446,7 @@ export function drawBattlefieldGenerals(opts: GeneralRenderOptions): void {
     return null;
   };
 
-  drawSingleGeneral(ctx, geom.leftX, geom.standY, geom.scale, 'blue', {
+  drawSingleGeneral(ctx, geom.leftX, geom.standY, geom.scale, 'blue', era, {
     isActiveTurn: activePlayer === 'blue',
     justCaptured: recentCapture === 'blue',
     dispatchProgress: getDispatchProgress('blue'),
@@ -418,7 +454,7 @@ export function drawBattlefieldGenerals(opts: GeneralRenderOptions): void {
     now,
   });
 
-  drawSingleGeneral(ctx, geom.rightX, geom.standY, geom.scale, 'red', {
+  drawSingleGeneral(ctx, geom.rightX, geom.standY, geom.scale, 'red', era, {
     isActiveTurn: activePlayer === 'red',
     justCaptured: recentCapture === 'red',
     dispatchProgress: getDispatchProgress('red'),

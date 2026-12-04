@@ -6,6 +6,8 @@ export type BoardSize = 9 | 13 | 19 | 25 | 31 | 39;
 
 export type BoardView = '2d' | '3d';
 
+export type BoardEra = 'modern' | 'classic';
+
 export interface Coord {
   r: number;
   c: number;

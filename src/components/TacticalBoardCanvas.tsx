@@ -11,6 +11,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import type {
+  BoardEra,
   BoardSize,
   BoardView,
   CellState,
@@ -36,6 +37,7 @@ import { isValidPlacement } from '../engine/rules';
 interface TacticalBoardCanvasProps {
   size: BoardSize;
   view: BoardView;
+  era: BoardEra;
   grid: CellState[][];
   territories: TerritoryPolygon[];
   activePlayer: Player;
@@ -63,6 +65,7 @@ const CAMERA_PRESETS: { id: 'iso' | 'low' | 'high'; label: string; tilt: TiltCon
 export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
   size,
   view,
+  era,
   grid,
   territories,
   activePlayer,
@@ -97,6 +100,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
   const stateRef = useRef({
     size,
     view,
+    era,
     tilt,
     grid,
     territories,
@@ -112,6 +116,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
   stateRef.current = {
     size,
     view,
+    era,
     tilt,
     grid,
     territories,
@@ -213,6 +218,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
             canInteract: cur.canInteract,
             camera: cur.camera,
             view: cur.view,
+            era: cur.era,
             tilt: animatedTiltRef.current,
             now: Date.now(),
           });
