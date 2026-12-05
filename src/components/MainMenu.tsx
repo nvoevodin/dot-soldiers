@@ -4,6 +4,7 @@ import {
   Bot,
   Box,
   Check,
+  ChevronDown,
   ChevronRight,
   Crosshair,
   Flame,
@@ -13,6 +14,7 @@ import {
   Play,
   Shield,
   SkipForward,
+  SlidersHorizontal,
   Star,
   Swords,
   Users,
@@ -117,10 +119,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 }) => {
   const activeSizeMeta = SIZE_OPTIONS.find((s) => s.size === selectedSize);
   const [commandPulseAt, setCommandPulseAt] = useState(0);
+  const [mobileSetupOpen, setMobileSetupOpen] = useState(false);
   const pulseGeneral = () => setCommandPulseAt(Date.now());
 
   return (
-    <div className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-y-auto bg-[#03060c] px-3 py-3 text-slate-100 select-none sm:px-4 sm:py-6">
+    <div className="relative flex min-h-[100dvh] w-full flex-col items-center justify-between overflow-y-auto bg-[#03060c] px-3 py-3 text-slate-100 select-none sm:justify-center sm:px-4 sm:py-6">
       {/* Live Animated Battlefield Diorama & Flanking Generals */}
       <MenuStageBackdrop
         variant="menu"
@@ -131,12 +134,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       <div className="game-sunburst pointer-events-none fixed inset-0 z-0 opacity-60" />
       <div className="tactical-scanlines pointer-events-none fixed inset-0 z-0 opacity-40" />
 
-      {/* Tactile Glossy Utility Tiles (like game corner icon buttons) */}
-      <div className="relative z-20 mb-2 flex w-full max-w-md items-center justify-end gap-1.5 sm:fixed sm:top-4 sm:right-4 sm:mb-0 sm:w-auto">
+      {/* Tactile Glossy Utility Tiles (clean & uncluttered on phones) */}
+      <div className="relative z-20 mb-1 flex w-full max-w-md items-center justify-end gap-1.5 sm:fixed sm:top-4 sm:right-4 sm:mb-0 sm:w-auto">
         <button
           type="button"
           onClick={onCopyShareLink}
-          className="arcade-btn arcade-slate flex items-center gap-1 rounded-xl px-2.5 py-1.5 font-mono text-[11px] font-bold text-slate-100"
+          className="arcade-btn arcade-slate hidden items-center gap-1 rounded-xl px-2.5 py-1.5 font-mono text-[11px] font-bold text-slate-100 sm:flex"
           title="Copy match link"
         >
           {linkCopied ? (
@@ -147,7 +150,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           ) : (
             <>
               <Link2 className="h-3.5 w-3.5 text-sky-300" />
-              <span className="hidden sm:inline">SHARE</span>
+              <span>SHARE</span>
             </>
           )}
         </button>
@@ -192,8 +195,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         </button>
       </div>
 
-      {/* Centered Game Hub Stack */}
-      <div className="relative z-10 flex w-full max-w-md flex-col items-center">
+      {/* Centered Game Hub Stack (slightly upper on portrait mobile so lower mini-Generals & map breathe) */}
+      <div className="relative z-10 mb-auto flex w-full max-w-md flex-col items-center pt-1 sm:mb-0 sm:pt-0">
         {/* Bold Chiseled Game Logo + Ribbon Crest */}
         <div className="mb-3 flex flex-col items-center text-center">
           <div className="flex items-center gap-2">
@@ -292,106 +295,126 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             })}
           </div>
 
-          {/* Chunky Battlefield Config Pills */}
-          <div className="mt-3.5 space-y-2 border-t border-cyan-300/20 pt-3">
-            {/* Grid Size */}
-            <div>
-              <div className="mb-1 flex items-center justify-between px-1 font-mono text-[10px] font-bold tracking-wider uppercase">
-                <span className="text-slate-200">Grid Size</span>
-                <span className="rounded-full bg-slate-950/60 px-2 py-0.5 text-amber-300">
-                  {activeSizeMeta?.label} · {activeSizeMeta?.title}
+          {/* Collapsible Setup Drawer on Mobile Phones; Always Open on sm+ */}
+          <div className="mt-3 border-t border-cyan-300/20 pt-2.5 sm:mt-3.5 sm:pt-3">
+            <button
+              type="button"
+              onClick={() => setMobileSetupOpen((o) => !o)}
+              className="arcade-btn arcade-glass flex w-full items-center justify-between rounded-2xl px-3 py-1.5 font-mono text-[11px] font-black text-slate-100 uppercase sm:hidden"
+            >
+              <span className="flex items-center gap-1.5">
+                <SlidersHorizontal className="h-3.5 w-3.5 text-amber-300" />
+                <span>
+                  {activeSizeMeta?.label} · {selectedView.toUpperCase()} · {selectedEra === 'classic' ? '17–18c' : 'Modern'}
                 </span>
-              </div>
-              <div className="grid grid-cols-6 gap-1.5" role="group" aria-label="Battlefield Size">
-                {SIZE_OPTIONS.map((opt) => {
-                  const active = selectedSize === opt.size;
-                  return (
-                    <button
-                      key={opt.size}
-                      type="button"
-                      onClick={() => onSelectSize(opt.size)}
-                      className={`arcade-btn rounded-xl py-1 font-mono text-[11px] font-black ${
-                        active
-                          ? 'arcade-amber text-slate-950'
-                          : 'arcade-glass text-slate-200'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 text-sky-300 transition-transform ${
+                  mobileSetupOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
 
-            {/* Perspective & Troop Era Toggle Pills */}
-            <div className="grid grid-cols-2 gap-2 pt-0.5">
-              <div className="space-y-1">
-                <span className="block px-1 font-mono text-[9.5px] font-bold tracking-wider text-slate-300 uppercase">
-                  View
-                </span>
-                <div className="grid grid-cols-2 gap-1">
-                  <button
-                    type="button"
-                    onClick={() => onSelectView('2d')}
-                    className={`arcade-btn flex items-center justify-center gap-1 rounded-xl py-1.5 font-mono text-[10px] font-black uppercase ${
-                      selectedView === '2d'
-                        ? 'arcade-blue text-white'
-                        : 'arcade-glass text-slate-300'
-                    }`}
-                  >
-                    <Layers className="h-3 w-3" />
-                    <span>2D</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onSelectView('3d')}
-                    className={`arcade-btn flex items-center justify-center gap-1 rounded-xl py-1.5 font-mono text-[10px] font-black uppercase ${
-                      selectedView === '3d'
-                        ? 'arcade-amber text-slate-950'
-                        : 'arcade-glass text-slate-300'
-                    }`}
-                  >
-                    <Box className="h-3 w-3" />
-                    <span>3D</span>
-                  </button>
+            <div className={`${mobileSetupOpen ? 'mt-2.5 block' : 'hidden'} space-y-2 sm:mt-0 sm:block`}>
+              {/* Grid Size */}
+              <div>
+                <div className="mb-1 flex items-center justify-between px-1 font-mono text-[10px] font-bold tracking-wider uppercase">
+                  <span className="text-slate-200">Grid Size</span>
+                  <span className="rounded-full bg-slate-950/60 px-2 py-0.5 text-amber-300">
+                    {activeSizeMeta?.label} · {activeSizeMeta?.title}
+                  </span>
+                </div>
+                <div className="grid grid-cols-6 gap-1.5" role="group" aria-label="Battlefield Size">
+                  {SIZE_OPTIONS.map((opt) => {
+                    const active = selectedSize === opt.size;
+                    return (
+                      <button
+                        key={opt.size}
+                        type="button"
+                        onClick={() => onSelectSize(opt.size)}
+                        className={`arcade-btn rounded-xl py-1 font-mono text-[11px] font-black ${
+                          active
+                            ? 'arcade-amber text-slate-950'
+                            : 'arcade-glass text-slate-200'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <span className="block px-1 font-mono text-[9.5px] font-bold tracking-wider text-slate-300 uppercase">
-                  Troop Era
-                </span>
-                <div className="grid grid-cols-2 gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      pulseGeneral();
-                      onSelectEra('modern');
-                    }}
-                    className={`arcade-btn flex items-center justify-center gap-1 rounded-xl py-1.5 font-mono text-[10px] font-black uppercase ${
-                      selectedEra === 'modern'
-                        ? 'arcade-blue text-white'
-                        : 'arcade-glass text-slate-300'
-                    }`}
-                  >
-                    <Crosshair className="h-3 w-3" />
-                    <span>Modern</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      pulseGeneral();
-                      onSelectEra('classic');
-                    }}
-                    className={`arcade-btn flex items-center justify-center gap-1 rounded-xl py-1.5 font-mono text-[10px] font-black uppercase ${
-                      selectedEra === 'classic'
-                        ? 'arcade-amber text-slate-950'
-                        : 'arcade-glass text-slate-300'
-                    }`}
-                  >
-                    <Shield className="h-3 w-3" />
-                    <span>17–18c</span>
-                  </button>
+              {/* Perspective & Troop Era Toggle Pills */}
+              <div className="grid grid-cols-2 gap-2 pt-0.5">
+                <div className="space-y-1">
+                  <span className="block px-1 font-mono text-[9.5px] font-bold tracking-wider text-slate-300 uppercase">
+                    View
+                  </span>
+                  <div className="grid grid-cols-2 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onSelectView('2d')}
+                      className={`arcade-btn flex items-center justify-center gap-1 rounded-xl py-1.5 font-mono text-[10px] font-black uppercase ${
+                        selectedView === '2d'
+                          ? 'arcade-blue text-white'
+                          : 'arcade-glass text-slate-300'
+                      }`}
+                    >
+                      <Layers className="h-3 w-3" />
+                      <span>2D</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSelectView('3d')}
+                      className={`arcade-btn flex items-center justify-center gap-1 rounded-xl py-1.5 font-mono text-[10px] font-black uppercase ${
+                        selectedView === '3d'
+                          ? 'arcade-amber text-slate-950'
+                          : 'arcade-glass text-slate-300'
+                      }`}
+                    >
+                      <Box className="h-3 w-3" />
+                      <span>3D</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="block px-1 font-mono text-[9.5px] font-bold tracking-wider text-slate-300 uppercase">
+                    Troop Era
+                  </span>
+                  <div className="grid grid-cols-2 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pulseGeneral();
+                        onSelectEra('modern');
+                      }}
+                      className={`arcade-btn flex items-center justify-center gap-1 rounded-xl py-1.5 font-mono text-[10px] font-black uppercase ${
+                        selectedEra === 'modern'
+                          ? 'arcade-blue text-white'
+                          : 'arcade-glass text-slate-300'
+                      }`}
+                    >
+                      <Crosshair className="h-3 w-3" />
+                      <span>Modern</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pulseGeneral();
+                        onSelectEra('classic');
+                      }}
+                      className={`arcade-btn flex items-center justify-center gap-1 rounded-xl py-1.5 font-mono text-[10px] font-black uppercase ${
+                        selectedEra === 'classic'
+                          ? 'arcade-amber text-slate-950'
+                          : 'arcade-glass text-slate-300'
+                      }`}
+                    >
+                      <Shield className="h-3 w-3" />
+                      <span>17–18c</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

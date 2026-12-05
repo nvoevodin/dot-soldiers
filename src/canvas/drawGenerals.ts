@@ -73,6 +73,7 @@ export function getGeneralFlankGeometry(
   view: BoardView
 ): {
   visible: boolean;
+  mode: 'flank' | 'portrait-top' | 'hidden';
   leftX: number;
   rightX: number;
   standY: number;
@@ -80,21 +81,47 @@ export function getGeneralFlankGeometry(
 } {
   const minDim = Math.min(width, height);
   const flankWidth = (width - minDim) / 2;
-  if (flankWidth < 72 || height < 300) {
+
+  if (flankWidth >= 72 && height >= 300) {
     return {
-      visible: false,
-      leftX: 28,
-      rightX: width - 28,
-      standY: height * 0.5,
-      scale: 1,
+      visible: true,
+      mode: 'flank',
+      leftX: Math.max(54, flankWidth * 0.5),
+      rightX: Math.min(width - 54, width - flankWidth * 0.5),
+      standY: view === '3d' ? height * 0.56 : height * 0.55,
+      scale: Math.max(0.75, Math.min(1.42, flankWidth / 128)),
     };
   }
+
+  // Portrait mobile mode: smaller Generals stand watch cleanly in the upper-left / upper-right corners
+  if (height >= width + 36 && width >= 280) {
+    const headroom = height - width;
+    const scale =
+      view === '3d'
+        ? Math.max(0.40, Math.min(0.56, width / 700))
+        : Math.max(0.32, Math.min(0.46, headroom / 220));
+    const standY =
+      view === '3d'
+        ? Math.max(54, Math.min(84, (height - width * 0.54) * 0.34))
+        : Math.max(46, Math.min(68, headroom * 0.34));
+
+    return {
+      visible: true,
+      mode: 'portrait-top',
+      leftX: Math.max(38, width * 0.13),
+      rightX: Math.min(width - 38, width * 0.87),
+      standY,
+      scale,
+    };
+  }
+
   return {
-    visible: true,
-    leftX: Math.max(54, flankWidth * 0.5),
-    rightX: Math.min(width - 54, width - flankWidth * 0.5),
-    standY: view === '3d' ? height * 0.56 : height * 0.55,
-    scale: Math.max(0.75, Math.min(1.42, flankWidth / 128)),
+    visible: false,
+    mode: 'hidden',
+    leftX: 28,
+    rightX: width - 28,
+    standY: height * 0.5,
+    scale: 1,
   };
 }
 
@@ -398,10 +425,18 @@ export function drawBattlefieldGenerals(opts: GeneralRenderOptions): void {
     return;
   }
 
-  const leftClear = layout.zoom <= 1.06 || layout.originX >= geom.leftX + 34;
-  const rightClear = layout.zoom <= 1.06 || layout.originX + layout.boardSpan <= geom.rightX - 34;
-  const leftAlpha = leftClear ? 0.98 : 0.22;
-  const rightAlpha = rightClear ? 0.98 : 0.22;
+  let leftAlpha = 0.98;
+  let rightAlpha = 0.98;
+  if (geom.mode === 'portrait-top') {
+    const portraitAlpha = layout.zoom > 1.06 ? 0.18 : 0.94;
+    leftAlpha = portraitAlpha;
+    rightAlpha = portraitAlpha;
+  } else {
+    const leftClear = layout.zoom <= 1.06 || layout.originX >= geom.leftX + 34;
+    const rightClear = layout.zoom <= 1.06 || layout.originX + layout.boardSpan <= geom.rightX - 34;
+    leftAlpha = leftClear ? 0.98 : 0.22;
+    rightAlpha = rightClear ? 0.98 : 0.22;
+  }
 
   const latestTerritory = territories[territories.length - 1];
   const recentCapture =

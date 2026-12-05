@@ -10,18 +10,22 @@ import {
   Music,
   Radio,
   RotateCcw,
+  Settings,
+  Shield,
   SkipForward,
   Trophy,
   Undo2,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { music, type TrackInfo } from './audio/music';
 import { sfx } from './audio/sfx';
+import { DEFAULT_TILT, type TiltConfig } from './canvas/drawBoard';
 import { LaunchScreen } from './components/LaunchScreen';
 import { MainMenu } from './components/MainMenu';
 import { RulesModal } from './components/RulesModal';
-import { TacticalBoardCanvas } from './components/TacticalBoardCanvas';
+import { CAMERA_PRESETS, TacticalBoardCanvas } from './components/TacticalBoardCanvas';
 import { computeAIMove } from './engine/ai';
 import {
   applyMove,
@@ -91,10 +95,12 @@ export default function App() {
   gameStateRef.current = gameState;
   const [boardView, setBoardView] = useState<BoardView>(initialConfig.current.view);
   const [boardEra, setBoardEra] = useState<BoardEra>(initialConfig.current.era);
+  const [boardTilt, setBoardTilt] = useState<TiltConfig>(DEFAULT_TILT);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [musicEnabled, setMusicEnabled] = useState(true);
   const [trackInfo, setTrackInfo] = useState<TrackInfo>(() => music.getCurrentTrackInfo());
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [effects, setEffects] = useState<DeploymentEffect[]>([]);
   const [events, setEvents] = useState<TacticalEvent[]>([
@@ -420,15 +426,26 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleReturnToMenu}
-                className="arcade-btn arcade-slate flex items-center gap-1 rounded-xl px-2 py-1 font-mono text-[10px] font-black text-white sm:text-[11px]"
-                title="Return to Main Menu"
+                className="arcade-btn arcade-slate flex items-center gap-1 rounded-xl px-2.5 py-1 font-mono text-[10px] font-black text-white sm:text-[11px]"
+                title="Exit to Main Menu"
               >
                 <ArrowLeft className="h-3 w-3 text-sky-300" />
-                <span>Menu</span>
+                <span>Exit</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="arcade-btn arcade-blue flex items-center gap-1 rounded-xl px-2.5 py-1 font-mono text-[10px] font-black text-white sm:hidden"
+                title="Battlefield Settings"
+                aria-label="Open Battlefield Settings"
+              >
+                <Settings className="h-3 w-3" />
+                <span>Settings</span>
               </button>
 
               <div
-                className="flex items-center rounded-xl border border-slate-950 bg-slate-950/90 p-0.5"
+                className="hidden items-center rounded-xl border border-slate-950 bg-slate-950/90 p-0.5 sm:flex"
                 role="group"
                 aria-label="Board View Version"
               >
@@ -461,7 +478,7 @@ export default function App() {
               </div>
 
               <div
-                className="flex items-center rounded-xl border border-slate-950 bg-slate-950/90 p-0.5"
+                className="hidden items-center rounded-xl border border-slate-950 bg-slate-950/90 p-0.5 sm:flex"
                 role="group"
                 aria-label="Army Era"
               >
@@ -507,7 +524,7 @@ export default function App() {
                 )}
               </button>
 
-              <div className="flex items-center gap-0.5">
+              <div className="hidden items-center gap-0.5 sm:flex">
                 <button
                   type="button"
                   onClick={() => setMusicEnabled((m) => !m)}
@@ -536,7 +553,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSoundEnabled((s) => !s)}
-                className={`arcade-btn rounded-xl p-1 sm:p-1.5 ${
+                className={`arcade-btn hidden rounded-xl p-1 sm:inline-flex sm:p-1.5 ${
                   soundEnabled ? 'arcade-amber text-slate-950' : 'arcade-slate text-slate-400'
                 }`}
                 aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
@@ -611,6 +628,8 @@ export default function App() {
             size={gameState.size}
             view={boardView}
             era={boardEra}
+            tilt={boardTilt}
+            onChangeTilt={setBoardTilt}
             grid={gameState.grid}
             territories={gameState.territories}
             activePlayer={gameState.activePlayer}
@@ -651,7 +670,7 @@ export default function App() {
                     onClick={handleReturnToMenu}
                     className="arcade-btn arcade-slate rounded-full px-4 py-2 font-mono text-xs font-black text-white uppercase"
                   >
-                    Menu
+                    Exit
                   </button>
                   <button
                     type="button"
@@ -735,6 +754,219 @@ export default function App() {
           </div>
         </footer>
       </main>
+
+      {settingsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Battlefield Settings"
+          onClick={() => setSettingsOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl border-2 border-sky-400/50 bg-[#081933]/95 p-5 shadow-[0_24px_60px_rgba(2,6,23,0.92)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl border-2 border-slate-950 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-sm">
+                  <Settings className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="game-logo-text font-mono text-base font-black tracking-wide text-white uppercase">
+                    Battlefield Settings
+                  </h2>
+                  <p className="font-mono text-[10px] font-bold text-slate-300">
+                    {BOARD_LABELS[gameState.size]} · {MODE_LABELS[gameState.mode]}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                className="arcade-btn arcade-slate rounded-full p-1.5 text-slate-200"
+                aria-label="Close Settings"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3.5">
+              {/* Board View */}
+              <div>
+                <p className="mb-1.5 font-mono text-[10px] font-bold tracking-widest text-slate-300 uppercase">
+                  Map View
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBoardView('2d')}
+                    className={`arcade-btn flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black ${
+                      boardView === '2d'
+                        ? 'arcade-blue text-white'
+                        : 'arcade-slate text-slate-300'
+                    }`}
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    <span>2D Flat</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBoardView('3d')}
+                    className={`arcade-btn flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black ${
+                      boardView === '3d'
+                        ? 'arcade-amber text-slate-950'
+                        : 'arcade-slate text-slate-300'
+                    }`}
+                  >
+                    <Box className="h-3.5 w-3.5" />
+                    <span>3D Table</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Camera Angle (shown when 3D) */}
+              {boardView === '3d' && (
+                <div>
+                  <p className="mb-1.5 font-mono text-[10px] font-bold tracking-widest text-slate-300 uppercase">
+                    3D Camera Angle
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {CAMERA_PRESETS.map((preset) => {
+                      const active =
+                        Math.abs(boardTilt.pitchDeg - preset.tilt.pitchDeg) < 2 &&
+                        Math.abs(boardTilt.yawDeg - preset.tilt.yawDeg) < 2;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => setBoardTilt({ ...preset.tilt })}
+                          className={`arcade-btn rounded-2xl py-2 font-mono text-xs font-black ${
+                            active
+                              ? 'arcade-amber text-slate-950'
+                              : 'arcade-slate text-slate-200'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Army Era */}
+              <div>
+                <p className="mb-1.5 font-mono text-[10px] font-bold tracking-widest text-slate-300 uppercase">
+                  Troop Era
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBoardEra('modern')}
+                    className={`arcade-btn flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black ${
+                      boardEra === 'modern'
+                        ? 'arcade-blue text-white'
+                        : 'arcade-slate text-slate-300'
+                    }`}
+                  >
+                    <Shield className="h-3.5 w-3.5" />
+                    <span>Modern</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBoardEra('classic')}
+                    className={`arcade-btn flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black ${
+                      boardEra === 'classic'
+                        ? 'arcade-amber text-slate-950'
+                        : 'arcade-slate text-slate-300'
+                    }`}
+                  >
+                    <Shield className="h-3.5 w-3.5" />
+                    <span>17–18c Classic</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Audio Controls */}
+              <div>
+                <p className="mb-1.5 font-mono text-[10px] font-bold tracking-widest text-slate-300 uppercase">
+                  Audio & Comms
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMusicEnabled((m) => !m)}
+                    className={`arcade-btn flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black ${
+                      musicEnabled
+                        ? 'arcade-blue text-white'
+                        : 'arcade-slate text-slate-300'
+                    }`}
+                  >
+                    <Music className="h-3.5 w-3.5" />
+                    <span>BGM {musicEnabled ? 'ON' : 'OFF'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSoundEnabled((s) => !s)}
+                    className={`arcade-btn flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black ${
+                      soundEnabled
+                        ? 'arcade-amber text-slate-950'
+                        : 'arcade-slate text-slate-300'
+                    }`}
+                  >
+                    {soundEnabled ? (
+                      <Volume2 className="h-3.5 w-3.5" />
+                    ) : (
+                      <VolumeX className="h-3.5 w-3.5" />
+                    )}
+                    <span>SFX {soundEnabled ? 'ON' : 'OFF'}</span>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => music.nextTrack()}
+                  className="arcade-btn arcade-slate mt-2 flex w-full items-center justify-between rounded-2xl px-3.5 py-2 font-mono text-[11px] font-bold text-slate-200"
+                >
+                  <span className="truncate">
+                    Track {trackInfo.index + 1}/{trackInfo.total}: {trackInfo.title}
+                  </span>
+                  <span className="ml-2 flex shrink-0 items-center gap-1 text-sky-300">
+                    Next <SkipForward className="h-3.5 w-3.5" />
+                  </span>
+                </button>
+              </div>
+
+              {/* Match Utility Links */}
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="arcade-btn arcade-slate flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black text-slate-100"
+                >
+                  {linkCopied ? (
+                    <Check className="h-3.5 w-3.5 text-lime-300" />
+                  ) : (
+                    <Link2 className="h-3.5 w-3.5 text-sky-300" />
+                  )}
+                  <span>{linkCopied ? 'Copied!' : 'Share'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    handleReturnToMenu();
+                  }}
+                  className="arcade-btn arcade-red flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black text-white"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Exit Match</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
     </div>

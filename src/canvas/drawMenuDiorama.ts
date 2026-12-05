@@ -198,21 +198,23 @@ export function renderMenuGameStage(opts: MenuStageRenderOptions): void {
   // Flanking General geometry
   const isPhone = width < 560;
   const isCompact = width < 760;
-  const leftGenX = isPhone ? width * 0.17 : isCompact ? width * 0.14 : Math.max(96, Math.min(width * 0.14, 210));
-  const rightGenX = isPhone ? width * 0.83 : isCompact ? width * 0.86 : width - Math.max(96, Math.min(width * 0.14, 210));
+  const leftGenX = isPhone ? width * 0.15 : isCompact ? width * 0.14 : Math.max(96, Math.min(width * 0.14, 210));
+  const rightGenX = isPhone ? width * 0.85 : isCompact ? width * 0.86 : width - Math.max(96, Math.min(width * 0.14, 210));
   const genStandY =
     variant === 'launch'
       ? isPhone
-        ? height * 0.80
+        ? height * 0.81
         : isCompact
           ? height * 0.76
           : height * 0.56
       : isPhone
-        ? height * 0.78
+        ? height * 0.84
         : height * 0.54;
-  const genScale = isCompact
-    ? Math.max(0.52, Math.min(0.82, width / 560))
-    : Math.max(0.92, Math.min(1.48, width / 880));
+  const genScale = isPhone
+    ? Math.max(0.46, Math.min(0.62, width / 650))
+    : isCompact
+      ? Math.max(0.55, Math.min(0.82, width / 560))
+      : Math.max(0.92, Math.min(1.48, width / 880));
 
   // 3. Render Live Battlefield Surface & Skirmish
   ctx.save();
@@ -408,8 +410,8 @@ export function renderMenuGameStage(opts: MenuStageRenderOptions): void {
     return p === 'blue' ? uiPulse : null;
   };
 
-  // Keep narrow portrait phone Main Menu crisp & uncluttered behind menu options
-  const genAlpha = variant === 'menu' ? (isPhone ? 0.14 : isCompact ? 0.44 : 0.98) : 0.98;
+  // Show crisp smaller Generals cleanly in lower portrait corners on mobile Main Menu too
+  const genAlpha = variant === 'menu' ? (isPhone ? 0.88 : isCompact ? 0.58 : 0.98) : 0.98;
 
   drawSingleGeneral(ctx, leftGenX, genStandY, genScale, 'blue', era, {
     isActiveTurn: state.activePlayer === 'blue',

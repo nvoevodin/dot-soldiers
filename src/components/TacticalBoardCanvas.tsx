@@ -38,6 +38,8 @@ interface TacticalBoardCanvasProps {
   size: BoardSize;
   view: BoardView;
   era: BoardEra;
+  tilt?: TiltConfig;
+  onChangeTilt?: (next: TiltConfig) => void;
   grid: CellState[][];
   territories: TerritoryPolygon[];
   activePlayer: Player;
@@ -56,7 +58,7 @@ interface PointerTrack {
   isOrbit: boolean;
 }
 
-const CAMERA_PRESETS: { id: 'iso' | 'low' | 'high'; label: string; tilt: TiltConfig; title: string }[] = [
+export const CAMERA_PRESETS: { id: 'iso' | 'low' | 'high'; label: string; tilt: TiltConfig; title: string }[] = [
   { id: 'low', label: 'Low', tilt: DEFAULT_TILT, title: 'Low Tabletop Angle (50° / 0°)' },
   { id: 'iso', label: 'Iso', tilt: { pitchDeg: 36, yawDeg: 18 }, title: 'Isometric Command View (36° / +18°)' },
   { id: 'high', label: 'High', tilt: { pitchDeg: 22, yawDeg: 8 }, title: 'High Tactical Overview (22° / +8°)' },
@@ -66,6 +68,8 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
   size,
   view,
   era,
+  tilt: controlledTilt,
+  onChangeTilt,
   grid,
   territories,
   activePlayer,
@@ -86,8 +90,18 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
     panX: 0,
     panY: 0,
   }));
-  const [tilt, setTilt] = useState<TiltConfig>(DEFAULT_TILT);
-  const animatedTiltRef = useRef<TiltConfig>(DEFAULT_TILT);
+  const [internalTilt, setInternalTilt] = useState<TiltConfig>(DEFAULT_TILT);
+  const tilt = controlledTilt ?? internalTilt;
+  const setTilt = useCallback(
+    (nextOrUpdater: TiltConfig | ((prev: TiltConfig) => TiltConfig)) => {
+      const resolved =
+        typeof nextOrUpdater === 'function' ? nextOrUpdater(tilt) : nextOrUpdater;
+      if (onChangeTilt) onChangeTilt(resolved);
+      else setInternalTilt(resolved);
+    },
+    [onChangeTilt, tilt]
+  );
+  const animatedTiltRef = useRef<TiltConfig>(tilt);
   const [isDragging, setIsDragging] = useState(false);
   const [isOrbiting, setIsOrbiting] = useState(false);
 
@@ -147,12 +161,11 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
     const updateSize = () => {
       const rect = el.getBoundingClientRect();
       const isMobile = rect.width < 768;
-      // On phones, reserve clean strips above/below the board so camera & zoom controls never block grid squares
+      // Reserve space below canvas on mobile for the Zoom bar only (Camera/Era/Audio moved into Settings drawer)
       const horizPad = rect.width < 640 ? 6 : 16;
-      const vertReserve = isMobile ? 76 : 16;
+      const vertReserve = isMobile ? 54 : 16;
       const availW = Math.max(220, Math.floor(rect.width) - horizPad);
       const availH = Math.max(220, Math.floor(rect.height) - vertReserve);
-      // Expand horizontally left & right on widescreen stages (up to 1.65:1)
       const nextWidth = Math.min(availW, Math.floor(availH * 1.65));
       const nextHeight = availH;
       setDimensions((prev) =>
@@ -545,11 +558,11 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
       className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden select-none"
     >
       <div className="relative flex flex-col items-center gap-1.5">
-        {/* 3D Camera Angle Preset Bar: cleanly docked above canvas on phones, overlaid top-left on md+ */}
+        {/* 3D Camera Angle Preset Bar: shown on md+ desktop corners; mobile controls live cleanly in Settings */}
         {view === '3d' && (
           <div
             onPointerDown={(e) => e.stopPropagation()}
-            className="z-10 flex items-center gap-1 rounded-2xl border-2 border-slate-950/90 bg-slate-900/90 p-1 shadow-[inset_0_1px_0_rgba(148,163,184,0.22),0_3px_0_#020617] backdrop-blur-md md:absolute md:top-3 md:left-3"
+            className="z-10 hidden items-center gap-1 rounded-2xl border-2 border-slate-950/90 bg-slate-900/90 p-1 shadow-[inset_0_1px_0_rgba(148,163,184,0.22),0_3px_0_#020617] backdrop-blur-md md:absolute md:top-3 md:left-3 md:flex"
             role="group"
             aria-label="3D Camera Angle"
           >
