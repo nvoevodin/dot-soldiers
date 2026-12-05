@@ -1,6 +1,24 @@
-export type Player = 'blue' | 'red';
+export type Player = 'blue' | 'red' | 'green' | 'amber' | 'violet' | 'cyan';
 
-export type GameMode = 'easy' | 'tactical' | 'advanced' | 'insane' | 'pvp';
+export const ALL_PLAYERS: readonly Player[] = [
+  'blue',
+  'red',
+  'green',
+  'amber',
+  'violet',
+  'cyan',
+];
+
+export type GameMode =
+  | 'easy'
+  | 'tactical'
+  | 'advanced'
+  | 'insane'
+  | 'pvp'
+  | 'royale'
+  | 'realtime';
+
+export type AIDifficulty = 'easy' | 'tactical' | 'advanced' | 'insane';
 
 export type BoardSize = 9 | 13 | 19 | 25 | 31 | 39;
 
@@ -18,7 +36,7 @@ export interface Coord {
 export interface CellState {
   soldier: Player | null;
   capturedBy: Player | null;
-  lockedBy: Player | null;
+  lockedBy: Player | 'storm' | null;
 }
 
 export interface TerritoryPolygon {
@@ -41,9 +59,25 @@ export interface DeploymentEffect {
   isCapture: boolean;
 }
 
+export interface PendingDrop {
+  id: string;
+  player: Player;
+  coord: Coord;
+  placedAtMs: number;
+  landsAtMs: number;
+}
+
+export interface RealTimePlayerEnergy {
+  charges: number;
+  regenProgress: number; // 0..1 towards next charge
+}
+
 export interface GameSnapshot {
   grid: CellState[][];
   activePlayer: Player;
+  factions: Player[];
+  eliminatedPlayers: Player[];
+  stormRing: number;
   moveCount: number;
   consecutivePasses: number;
   gameOver: boolean;
@@ -57,6 +91,8 @@ export interface GameSnapshot {
 export interface GameState extends GameSnapshot {
   size: BoardSize;
   mode: GameMode;
+  demoMode: boolean;
+  aiDifficulty: AIDifficulty;
   history: GameSnapshot[];
 }
 
@@ -73,4 +109,12 @@ export interface MoveResult {
   reason?: string;
   nextState: GameState;
   capture: CaptureResolution;
+}
+
+export interface MatchLaunchOptions {
+  size: BoardSize;
+  mode: GameMode;
+  playerCount?: number; // 2..6 for royale / realtime
+  demoMode?: boolean;
+  aiDifficulty?: AIDifficulty;
 }

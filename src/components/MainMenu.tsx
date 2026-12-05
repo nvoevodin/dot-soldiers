@@ -7,6 +7,8 @@ import {
   Check,
   ChevronRight,
   Crosshair,
+  Crown,
+  Eye,
   Flame,
   Languages,
   Layers,
@@ -20,11 +22,19 @@ import {
   Users,
   Volume2,
   VolumeX,
+  Zap,
 } from 'lucide-react';
 import type { TrackInfo } from '../audio/music';
 import { sfx } from '../audio/sfx';
 import { getTranslations } from '../i18n/translations';
-import type { BoardEra, BoardSize, BoardView, GameMode, Language } from '../types/game';
+import type {
+  AIDifficulty,
+  BoardEra,
+  BoardSize,
+  BoardView,
+  GameMode,
+  Language,
+} from '../types/game';
 import { MenuStageBackdrop } from './MenuStageBackdrop';
 
 interface MainMenuProps {
@@ -33,6 +43,9 @@ interface MainMenuProps {
   selectedView: BoardView;
   selectedEra: BoardEra;
   selectedLang: Language;
+  selectedPlayerCount: number;
+  selectedDemoMode: boolean;
+  selectedAiDifficulty: AIDifficulty;
   soundEnabled: boolean;
   musicEnabled: boolean;
   trackInfo: TrackInfo;
@@ -42,6 +55,9 @@ interface MainMenuProps {
   onSelectView: (view: BoardView) => void;
   onSelectEra: (era: BoardEra) => void;
   onSelectLang: (lang: Language) => void;
+  onSelectPlayerCount: (count: number) => void;
+  onSelectDemoMode: (demo: boolean) => void;
+  onSelectAiDifficulty: (diff: AIDifficulty) => void;
   onToggleSound: () => void;
   onToggleMusic: () => void;
   onNextTrack: () => void;
@@ -50,8 +66,8 @@ interface MainMenuProps {
   onStartMatch: () => void;
 }
 
-type MenuStep = 'mode' | 'difficulty' | 'setup';
-type AIDifficulty = Exclude<GameMode, 'pvp'>;
+type MenuStep = 'mode' | 'difficulty' | 'specialConfig' | 'setup';
+type MatchFamily = 'ai' | 'pvp' | 'royale' | 'realtime';
 
 const AI_DIFFICULTY_META: {
   mode: AIDifficulty;
@@ -81,6 +97,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   selectedView,
   selectedEra,
   selectedLang,
+  selectedPlayerCount,
+  selectedDemoMode,
+  selectedAiDifficulty,
   soundEnabled,
   musicEnabled,
   trackInfo,
@@ -90,6 +109,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onSelectView,
   onSelectEra,
   onSelectLang,
+  onSelectPlayerCount,
+  onSelectDemoMode,
+  onSelectAiDifficulty,
   onToggleSound,
   onToggleMusic,
   onNextTrack,
@@ -101,11 +123,22 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const activeSizeMeta = SIZE_OPTIONS.find((s) => s.size === selectedSize);
   const [commandPulseAt, setCommandPulseAt] = useState(0);
   const [step, setStep] = useState<MenuStep>('mode');
-  const [matchType, setMatchType] = useState<'ai' | 'pvp'>(
-    selectedMode === 'pvp' ? 'pvp' : 'ai'
+  const [matchFamily, setMatchFamily] = useState<MatchFamily>(
+    selectedMode === 'pvp'
+      ? 'pvp'
+      : selectedMode === 'royale'
+        ? 'royale'
+        : selectedMode === 'realtime'
+          ? 'realtime'
+          : 'ai'
   );
   const [lastAiDifficulty, setLastAiDifficulty] = useState<AIDifficulty>(
-    selectedMode === 'pvp' ? 'tactical' : selectedMode
+    selectedMode === 'easy' ||
+      selectedMode === 'tactical' ||
+      selectedMode === 'advanced' ||
+      selectedMode === 'insane'
+      ? selectedMode
+      : 'insane'
   );
 
   const pulseGeneral = () => setCommandPulseAt(Date.now());
@@ -113,8 +146,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const handleChooseAI = () => {
     sfx.playUiTap();
     pulseGeneral();
-    setMatchType('ai');
-    if (selectedMode === 'pvp') {
+    setMatchFamily('ai');
+    onSelectDemoMode(false);
+    if (
+      selectedMode === 'pvp' ||
+      selectedMode === 'royale' ||
+      selectedMode === 'realtime'
+    ) {
       onSelectMode(lastAiDifficulty);
     }
     setStep('difficulty');
@@ -123,16 +161,40 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const handleChoosePvP = () => {
     sfx.playUiTap();
     pulseGeneral();
-    setMatchType('pvp');
+    setMatchFamily('pvp');
+    onSelectDemoMode(false);
     onSelectMode('pvp');
     setStep('setup');
+  };
+
+  const handleChooseRoyale = () => {
+    sfx.playUiTap();
+    pulseGeneral();
+    setMatchFamily('royale');
+    onSelectMode('royale');
+    if (selectedPlayerCount < 3 || selectedPlayerCount > 6) {
+      onSelectPlayerCount(4);
+    }
+    setStep('specialConfig');
+  };
+
+  const handleChooseRealtime = () => {
+    sfx.playUiTap();
+    pulseGeneral();
+    setMatchFamily('realtime');
+    onSelectMode('realtime');
+    if (![2, 4, 6].includes(selectedPlayerCount)) {
+      onSelectPlayerCount(4);
+    }
+    setStep('specialConfig');
   };
 
   const handleChooseDifficulty = (diff: AIDifficulty) => {
     sfx.playUiTap();
     pulseGeneral();
-    setMatchType('ai');
+    setMatchFamily('ai');
     setLastAiDifficulty(diff);
+    onSelectAiDifficulty(diff);
     onSelectMode(diff);
     setStep('setup');
   };
@@ -140,15 +202,34 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const handleStepBack = () => {
     sfx.playUiTap();
     if (step === 'setup') {
-      setStep(matchType === 'ai' ? 'difficulty' : 'mode');
-    } else if (step === 'difficulty') {
+      if (matchFamily === 'ai') setStep('difficulty');
+      else if (matchFamily === 'royale' || matchFamily === 'realtime') setStep('specialConfig');
+      else setStep('mode');
+    } else if (step === 'difficulty' || step === 'specialConfig') {
       setStep('mode');
     }
   };
 
   const stepIndex =
-    step === 'mode' ? 1 : step === 'difficulty' ? 2 : matchType === 'ai' ? 3 : 2;
-  const totalSteps = matchType === 'pvp' && step === 'setup' ? 2 : 3;
+    step === 'mode'
+      ? 1
+      : step === 'difficulty' || step === 'specialConfig'
+        ? 2
+        : matchFamily === 'pvp'
+          ? 2
+          : 3;
+  const totalSteps = matchFamily === 'pvp' && step === 'setup' ? 2 : 3;
+
+  const commanderSummary =
+    selectedMode === 'pvp'
+      ? t.passAndPlayShort
+      : selectedMode === 'royale'
+        ? t.royaleBadge(selectedPlayerCount, selectedDemoMode)
+        : selectedMode === 'realtime'
+          ? t.realtimeBadge(selectedPlayerCount, selectedDemoMode)
+          : `${t.vsAiPrefix} · ${t.difficulties[selectedMode].title}`;
+
+  const playerCountOptions = matchFamily === 'royale' ? [3, 4, 5, 6] : [2, 4, 6];
 
   return (
     <div className="relative flex min-h-[100dvh] w-full flex-col items-center justify-between overflow-y-auto bg-[#03060c] px-3 py-3 text-slate-100 select-none sm:justify-center sm:px-4 sm:py-6">
@@ -286,7 +367,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   ? t.step1Title
                   : step === 'difficulty'
                     ? t.step2Title
-                    : t.stepSetupTitle(stepIndex)}
+                    : step === 'specialConfig'
+                      ? matchFamily === 'royale'
+                        ? t.step2RoyaleTitle
+                        : t.step2RealtimeTitle
+                      : t.stepSetupTitle(stepIndex)}
               </span>
             </div>
 
@@ -311,32 +396,32 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </div>
           </div>
 
-          {/* STEP 1: SELECT GAME MODE (VS AI or 2P PASS & PLAY) */}
+          {/* STEP 1: SELECT GAME MODE (1v1 AI, 2P PASS & PLAY, BATTLE ROYALE, REAL-TIME) */}
           {step === 'mode' && (
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <button
                 type="button"
                 onClick={handleChooseAI}
                 className={`arcade-btn ${
-                  selectedMode !== 'pvp'
+                  selectedMode !== 'pvp' && selectedMode !== 'royale' && selectedMode !== 'realtime'
                     ? 'arcade-blue ring-2 ring-amber-300/90'
                     : 'arcade-glass hover:brightness-115'
-                } group flex w-full items-center justify-between rounded-full px-3 py-2 text-left`}
+                } group flex w-full items-center justify-between rounded-full px-3 py-1.5 text-left`}
               >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-950/50 bg-white text-sky-700 shadow-[inset_0_-2px_0_rgba(148,163,184,0.45)]">
-                    <Bot className="h-5 w-5 stroke-[2.4]" />
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-950/50 bg-white text-sky-700 shadow-[inset_0_-2px_0_rgba(148,163,184,0.45)]">
+                    <Bot className="h-4 w-4 stroke-[2.4]" />
                   </div>
                   <div className="leading-tight">
-                    <span className="block text-sm font-black tracking-wide text-white uppercase drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)] sm:text-base">
+                    <span className="block text-xs font-black tracking-wide text-white uppercase drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)] sm:text-sm">
                       {t.singlePlayerTitle}
                     </span>
-                    <span className="block text-[11px] font-semibold text-white/85">
+                    <span className="block text-[10.5px] font-semibold text-white/85">
                       {t.singlePlayerDesc}
                     </span>
                   </div>
                 </div>
-                <ChevronRight className="mr-1 h-5 w-5 shrink-0 stroke-[3] text-white/90 transition group-hover:translate-x-0.5" />
+                <ChevronRight className="mr-1 h-4 w-4 shrink-0 stroke-[3] text-white/90 transition group-hover:translate-x-0.5" />
               </button>
 
               <button
@@ -346,25 +431,89 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   selectedMode === 'pvp'
                     ? 'arcade-green ring-2 ring-amber-300/90'
                     : 'arcade-glass hover:brightness-115'
-                } group flex w-full items-center justify-between rounded-full px-3 py-2 text-left`}
+                } group flex w-full items-center justify-between rounded-full px-3 py-1.5 text-left`}
               >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-950/50 bg-white text-emerald-700 shadow-[inset_0_-2px_0_rgba(148,163,184,0.45)]">
-                    <Users className="h-5 w-5 stroke-[2.4]" />
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-950/50 bg-white text-emerald-700 shadow-[inset_0_-2px_0_rgba(148,163,184,0.45)]">
+                    <Users className="h-4 w-4 stroke-[2.4]" />
                   </div>
                   <div className="leading-tight">
-                    <span className="block text-sm font-black tracking-wide text-white uppercase drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)] sm:text-base">
+                    <span className="block text-xs font-black tracking-wide text-white uppercase drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)] sm:text-sm">
                       {t.passAndPlayTitle}
                     </span>
-                    <span className="block text-[11px] font-semibold text-white/85">
+                    <span className="block text-[10.5px] font-semibold text-white/85">
                       {t.passAndPlayDesc}
                     </span>
                   </div>
                 </div>
-                <ChevronRight className="mr-1 h-5 w-5 shrink-0 stroke-[3] text-white/90 transition group-hover:translate-x-0.5" />
+                <ChevronRight className="mr-1 h-4 w-4 shrink-0 stroke-[3] text-white/90 transition group-hover:translate-x-0.5" />
               </button>
 
-              <div className="flex items-center justify-between gap-2 pt-1.5">
+              <button
+                type="button"
+                onClick={handleChooseRoyale}
+                className={`arcade-btn ${
+                  selectedMode === 'royale'
+                    ? 'arcade-amber ring-2 ring-amber-200/90'
+                    : 'arcade-glass hover:brightness-115'
+                } group flex w-full items-center justify-between rounded-full px-3 py-1.5 text-left`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-950/50 bg-white text-amber-600 shadow-[inset_0_-2px_0_rgba(148,163,184,0.45)]">
+                    <Crown className="h-4 w-4 stroke-[2.4]" />
+                  </div>
+                  <div className="leading-tight">
+                    <span
+                      className={`block text-xs font-black tracking-wide uppercase sm:text-sm ${
+                        selectedMode === 'royale'
+                          ? 'text-slate-950'
+                          : 'text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)]'
+                      }`}
+                    >
+                      {t.royaleTitle}
+                    </span>
+                    <span
+                      className={`block text-[10.5px] font-semibold ${
+                        selectedMode === 'royale' ? 'text-slate-900/80' : 'text-white/85'
+                      }`}
+                    >
+                      {t.royaleDesc}
+                    </span>
+                  </div>
+                </div>
+                <ChevronRight
+                  className={`mr-1 h-4 w-4 shrink-0 stroke-[3] transition group-hover:translate-x-0.5 ${
+                    selectedMode === 'royale' ? 'text-slate-950' : 'text-white/90'
+                  }`}
+                />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleChooseRealtime}
+                className={`arcade-btn ${
+                  selectedMode === 'realtime'
+                    ? 'arcade-red ring-2 ring-amber-300/90'
+                    : 'arcade-glass hover:brightness-115'
+                } group flex w-full items-center justify-between rounded-full px-3 py-1.5 text-left`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-950/50 bg-white text-rose-600 shadow-[inset_0_-2px_0_rgba(148,163,184,0.45)]">
+                    <Zap className="h-4 w-4 stroke-[2.4]" />
+                  </div>
+                  <div className="leading-tight">
+                    <span className="block text-xs font-black tracking-wide text-white uppercase drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)] sm:text-sm">
+                      {t.realtimeTitle}
+                    </span>
+                    <span className="block text-[10.5px] font-semibold text-white/85">
+                      {t.realtimeDesc}
+                    </span>
+                  </div>
+                </div>
+                <ChevronRight className="mr-1 h-4 w-4 shrink-0 stroke-[3] text-white/90 transition group-hover:translate-x-0.5" />
+              </button>
+
+              <div className="pt-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -381,7 +530,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </div>
           )}
 
-          {/* STEP 2: AI DIFFICULTY */}
+          {/* STEP 2A: CLASSIC 1v1 AI DIFFICULTY */}
           {step === 'difficulty' && (
             <div className="space-y-2">
               {AI_DIFFICULTY_META.map((opt) => {
@@ -453,17 +602,134 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </div>
           )}
 
+          {/* STEP 2B: BATTLE ROYALE & REAL-TIME CONFIGURATION + AI DEMO MODE */}
+          {step === 'specialConfig' && (
+            <div className="space-y-3">
+              {/* Faction Count */}
+              <div>
+                <p className="mb-1.5 px-1 font-mono text-[10px] font-bold tracking-wider text-slate-200 uppercase">
+                  {t.factionsCountLabel}
+                </p>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {playerCountOptions.map((n) => {
+                    const active = selectedPlayerCount === n;
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => {
+                          sfx.playUiTap();
+                          onSelectPlayerCount(n);
+                        }}
+                        className={`arcade-btn rounded-xl py-2 font-mono text-xs font-black ${
+                          active
+                            ? 'arcade-amber text-slate-950'
+                            : 'arcade-glass text-slate-200'
+                        }`}
+                      >
+                        {n}P
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Control Mode: Play vs AI vs Watch AI Demo */}
+              <div>
+                <p className="mb-1.5 px-1 font-mono text-[10px] font-bold tracking-wider text-slate-200 uppercase">
+                  {t.participationLabel}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.playUiTap();
+                      onSelectDemoMode(false);
+                    }}
+                    className={`arcade-btn flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-[11px] font-black uppercase ${
+                      !selectedDemoMode
+                        ? 'arcade-blue text-white'
+                        : 'arcade-glass text-slate-300'
+                    }`}
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    <span>{t.playVsAiOpt}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.playUiTap();
+                      onSelectDemoMode(true);
+                    }}
+                    className={`arcade-btn flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-[11px] font-black uppercase ${
+                      selectedDemoMode
+                        ? 'arcade-green text-white ring-2 ring-amber-300/80'
+                        : 'arcade-glass text-slate-300'
+                    }`}
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    <span>{t.watchDemoOpt}</span>
+                  </button>
+                </div>
+                {selectedDemoMode && (
+                  <p className="mt-1.5 px-1 font-mono text-[10px] font-semibold text-emerald-300">
+                    {t.demoModeHint}
+                  </p>
+                )}
+              </div>
+
+              {/* AI Skill Selector for Bots */}
+              <div>
+                <p className="mb-1.5 px-1 font-mono text-[10px] font-bold tracking-wider text-slate-200 uppercase">
+                  {t.botSkillLabel}
+                </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(['tactical', 'advanced', 'insane'] as const).map((diff) => {
+                    const active = selectedAiDifficulty === diff;
+                    return (
+                      <button
+                        key={diff}
+                        type="button"
+                        onClick={() => {
+                          sfx.playUiTap();
+                          onSelectAiDifficulty(diff);
+                        }}
+                        className={`arcade-btn rounded-xl py-1.5 font-mono text-[10.5px] font-black uppercase ${
+                          active
+                            ? diff === 'insane'
+                              ? 'arcade-red text-white'
+                              : 'arcade-amber text-slate-950'
+                            : 'arcade-glass text-slate-200'
+                        }`}
+                      >
+                        {t.modeLabels[diff]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.playUiTap();
+                  setStep('setup');
+                }}
+                className="arcade-btn arcade-gold flex w-full items-center justify-center gap-2 rounded-full py-2.5 text-sm font-black tracking-[0.12em] text-slate-950 uppercase"
+              >
+                <span>{t.continueBtn}</span>
+                <ChevronRight className="h-4 w-4 stroke-[3]" />
+              </button>
+            </div>
+          )}
+
           {/* STEP 3: SIZE, VIEW, ERA & START BATTLE */}
           {step === 'setup' && (
             <div className="space-y-3">
               {/* Chosen Matchup Pill Summary */}
               <div className="flex items-center justify-between rounded-2xl border border-cyan-300/25 bg-slate-950/55 px-3 py-1.5 font-mono text-[10.5px]">
                 <span className="font-bold text-slate-300 uppercase">{t.commander}</span>
-                <span className="font-black text-sky-300 uppercase">
-                  {selectedMode === 'pvp'
-                    ? t.passAndPlayShort
-                    : `${t.vsAiPrefix} · ${t.difficulties[selectedMode].title}`}
-                </span>
+                <span className="font-black text-sky-300 uppercase">{commanderSummary}</span>
               </div>
 
               {/* Grid Size */}
@@ -586,8 +852,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   onClick={onStartMatch}
                   className="arcade-btn arcade-gold flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-3 text-sm font-black tracking-[0.1em] text-slate-950 uppercase sm:px-6 sm:text-base sm:tracking-[0.14em]"
                 >
-                  <Play className="h-4 w-4 shrink-0 fill-slate-950 sm:h-5 sm:w-5" />
-                  <span>{t.startBattle}</span>
+                  {selectedDemoMode ? (
+                    <Eye className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" />
+                  ) : (
+                    <Play className="h-4 w-4 shrink-0 fill-slate-950 sm:h-5 sm:w-5" />
+                  )}
+                  <span>{selectedDemoMode ? t.watchDemoBtn : t.startBattle}</span>
                 </button>
 
                 <button

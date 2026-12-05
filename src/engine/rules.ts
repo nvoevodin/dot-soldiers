@@ -1,14 +1,17 @@
-import type {
-  BoardSize,
-  CaptureResolution,
-  CellState,
-  Coord,
-  GameMode,
-  GameSnapshot,
-  GameState,
-  MoveResult,
-  Player,
-  TerritoryPolygon,
+import {
+  ALL_PLAYERS,
+  type AIDifficulty,
+  type BoardSize,
+  type CaptureResolution,
+  type CellState,
+  type Coord,
+  type GameMode,
+  type GameSnapshot,
+  type GameState,
+  type MatchLaunchOptions,
+  type MoveResult,
+  type Player,
+  type TerritoryPolygon,
 } from '../types/game';
 
 export const DIRS_4: readonly Coord[] = [
@@ -31,6 +34,17 @@ export const DIRS_8: readonly Coord[] = [
 
 export function opponentOf(player: Player): Player {
   return player === 'blue' ? 'red' : 'blue';
+}
+
+export function createZeroPlayerRecord(): Record<Player, number> {
+  return {
+    blue: 0,
+    red: 0,
+    green: 0,
+    amber: 0,
+    violet: 0,
+    cyan: 0,
+  };
 }
 
 export function isActiveSoldier(cell: CellState, player?: Player): boolean {
@@ -77,37 +91,133 @@ export function computeCounts(grid: CellState[][]): {
   scores: Record<Player, number>;
   activeCounts: Record<Player, number>;
 } {
-  const scores: Record<Player, number> = { blue: 0, red: 0 };
-  const activeCounts: Record<Player, number> = { blue: 0, red: 0 };
+  const scores = createZeroPlayerRecord();
+  const activeCounts = createZeroPlayerRecord();
 
   for (let r = 0; r < grid.length; r++) {
     for (let c = 0; c < grid[r].length; c++) {
       const cell = grid[r][c];
-      if (cell.capturedBy === 'blue') scores.blue += 1;
-      else if (cell.capturedBy === 'red') scores.red += 1;
-      else if (cell.soldier === 'blue') activeCounts.blue += 1;
-      else if (cell.soldier === 'red') activeCounts.red += 1;
+      if (cell.capturedBy !== null) {
+        scores[cell.capturedBy] += 1;
+      } else if (cell.soldier !== null) {
+        activeCounts[cell.soldier] += 1;
+      }
     }
   }
 
   return { scores, activeCounts };
 }
 
-export function createInitialGameState(size: BoardSize, mode: GameMode): GameState {
+/**
+ * Seeds symmetric diagonal vanguard pairs around the center for Battle Royale / Real-Time modes
+ * so every faction starts equidistant from center and neighbors.
+ */
+function seedSymmetricalVanguards(
+  grid: CellState[][],
+  size: BoardSize,
+  factions: Player[]
+): void {
+  const mid = (size - 1) / 2;
+  const radius = Math.max(2.5, Math.min(size * 0.28, size / 2 - 3));
+  const used = new Set<string>();
+
+  factions.forEach((player, idx) => {
+    const angle = -Math.PI / 2 + (idx * Math.PI * 2) / factions.length;
+    const rawR = Math.round(mid + Math.sin(angle) * radius);
+    const rawC = Math.round(mid + Math.cos(angle) * radius);
+    const anchorR = Math.max(2, Math.min(size - 3, rawR));
+    const anchorC = Math.max(2, Math.min(size - 3, rawC));
+
+    const dr = anchorR < mid ? 1 : -1;
+    const dc = anchorC < mid ? 1 : -1;
+
+    const p1 = { r: anchorR, c: anchorC };
+    const p2 = {
+      r: Math.max(1, Math.min(size - 2, anchorR + dr)),
+      c: Math.max(1, Math.min(size - 2, anchorC + dc)),
+    };
+
+    for (const pt of [p1, p2]) {
+      const key = `${pt.r},${pt.c}`;
+      if (!used.has(key) && isValidPlacement(grid[pt.r][pt.c])) {
+        used.add(key);
+        grid[pt.r][pt.c].soldier = player;
+      }
+    }
+  });
+}
+
+export function getRoyaleStormStatus(
+  size: BoardSize,
+  factionsCount: number,
+  moveCount: number,
+  stormRing: number
+): {
+  canShrinkMore: boolean;
+  warningActive: boolean;
+  movesUntilShrink: number;
+} {
+  const maxStormRing = Math.max(0, Math.floor((size - 7) / 2));
+  if (stormRing >= maxStormRing) {
+    return { canShrinkMore: false, warningActive: false, movesUntilShrink: 0 };
+  }
+  const intervalMoves = Math.max(8, factionsCount * 3);
+  const firstShrinkAt = Math.max(intervalMoves, factionsCount * 4);
+  const nextShrinkMove = firstShrinkAt + stormRing * intervalMoves;
+  const movesUntilShrink = Math.max(0, nextShrinkMove - moveCount);
+  const warningActive = movesUntilShrink > 0 && movesUntilShrink <= Math.max(3, factionsCount);
+  return {
+    canShrinkMore: true,
+    warningActive,
+    movesUntilShrink,
+  };
+}
+
+export function createInitialGameState(
+  size: BoardSize,
+  mode: GameMode,
+  options: Partial<Omit<MatchLaunchOptions, 'size' | 'mode'>> = {}
+): GameState {
   const grid = createEmptyGrid(size);
+  const defaultCount = mode === 'royale' ? 4 : mode === 'realtime' ? 4 : 2;
+  const clampedCount = Math.max(
+    mode === 'royale' ? 3 : 2,
+    Math.min(6, options.playerCount ?? defaultCount)
+  );
+  const factions: Player[] =
+    mode === 'royale' || mode === 'realtime'
+      ? [...ALL_PLAYERS.slice(0, clampedCount)]
+      : ['blue', 'red'];
+
+  if (mode === 'royale' || mode === 'realtime') {
+    seedSymmetricalVanguards(grid, size, factions);
+  }
+
+  const { scores, activeCounts } = computeCounts(grid);
+  const aiDifficulty: AIDifficulty =
+    options.aiDifficulty ??
+    (mode === 'easy' || mode === 'tactical' || mode === 'advanced' || mode === 'insane'
+      ? mode
+      : 'insane');
+
   return {
     size,
     mode,
+    demoMode: Boolean(options.demoMode),
+    aiDifficulty,
     grid,
-    activePlayer: 'blue',
+    activePlayer: factions[0],
+    factions,
+    eliminatedPlayers: [],
+    stormRing: 0,
     moveCount: 0,
     consecutivePasses: 0,
     gameOver: false,
     winner: null,
     lastMove: null,
     territories: [],
-    scores: { blue: 0, red: 0 },
-    activeCounts: { blue: 0, red: 0 },
+    scores,
+    activeCounts,
     history: [],
   };
 }
@@ -116,6 +226,9 @@ function makeSnapshot(state: GameSnapshot): GameSnapshot {
   return {
     grid: cloneGrid(state.grid),
     activePlayer: state.activePlayer,
+    factions: [...state.factions],
+    eliminatedPlayers: [...state.eliminatedPlayers],
+    stormRing: state.stormRing,
     moveCount: state.moveCount,
     consecutivePasses: state.consecutivePasses,
     gameOver: state.gameOver,
@@ -180,7 +293,6 @@ export function tracePerimeterChain(size: number, cells: Coord[]): Coord[] {
     inPocket[r][c] = true;
   }
 
-  // Fill any internal islands completely surrounded by `inPocket` via border BFS avoiding `inPocket`.
   const outside = Array.from({ length: size }, () => Array<boolean>(size).fill(false));
   const queue: Coord[] = [];
   const tryEnqueueOutside = (r: number, c: number) => {
@@ -204,7 +316,6 @@ export function tracePerimeterChain(size: number, cells: Coord[]): Coord[] {
     }
   }
 
-  // Hull H = !outside. Find top-leftmost cell of H.
   const inHull = (r: number, c: number): boolean =>
     r >= 0 && r < size && c >= 0 && c < size && !outside[r][c];
 
@@ -222,7 +333,6 @@ export function tracePerimeterChain(size: number, cells: Coord[]): Coord[] {
   }
   if (startR === size) return [];
 
-  // Directions: 0=East, 1=South, 2=West, 3=North
   const stepDr = [0, 1, 0, -1];
   const stepDc = [1, 0, -1, 0];
 
@@ -254,7 +364,7 @@ export function tracePerimeterChain(size: number, cells: Coord[]): Coord[] {
 
   let vr = startR;
   let vc = startC;
-  let dir = 0; // East along top edge of (startR, startC)
+  let dir = 0;
   const rawPerimeter: Coord[] = [];
   const maxSteps = size * size * 4 + 16;
 
@@ -277,9 +387,7 @@ export function tracePerimeterChain(size: number, cells: Coord[]): Coord[] {
 
     if (inHull(rcL.r, rcL.c)) {
       dir = dL;
-    } else if (inHull(rcS.r, rcS.c)) {
-      // keep dir
-    } else {
+    } else if (!inHull(rcS.r, rcS.c)) {
       dir = dR;
     }
 
@@ -301,8 +409,7 @@ export function tracePerimeterChain(size: number, cells: Coord[]): Coord[] {
 
 /**
  * Evaluates and applies capture/counter-capture resolution on `grid` after `activePlayer`
- * places a soldier. Groups unreached non-active-friendly cells into 4-connected pockets so
- * empty loops are ignored while valid captures lock, score, liberate, and record polygons.
+ * places a soldier. Works across both 2-player duels and 3–6 player modes.
  */
 export function resolveCaptures(
   grid: CellState[][],
@@ -315,7 +422,6 @@ export function resolveCaptures(
   nextTerritories: TerritoryPolygon[];
 } {
   const size = grid.length;
-  const opponent = opponentOf(activePlayer);
   const reachable = findBorderReachable(grid, activePlayer);
 
   const visitedInterior = Array.from({ length: size }, () => Array<boolean>(size).fill(false));
@@ -331,7 +437,6 @@ export function resolveCaptures(
       if (reachable[r][c] || visitedInterior[r][c]) continue;
       if (isActiveSoldier(grid[r][c], activePlayer)) continue;
 
-      // 4-connected pocket of unreached non-active-friendly cells
       const pocket: Coord[] = [];
       const queue: Coord[] = [{ r, c }];
       visitedInterior[r][c] = true;
@@ -342,7 +447,7 @@ export function resolveCaptures(
         const cur = queue[head++];
         pocket.push(cur);
         const curCell = grid[cur.r][cur.c];
-        if (isActiveSoldier(curCell, opponent)) {
+        if (curCell.soldier !== null && curCell.soldier !== activePlayer && curCell.capturedBy === null) {
           hasActiveOpponent = true;
         }
 
@@ -357,26 +462,24 @@ export function resolveCaptures(
         }
       }
 
-      // Empty Loop: Do nothing—do not shade or lock the region; both players may still deploy inside it.
       if (!hasActiveOpponent) {
         continue;
       }
 
-      // Valid Capture
       let pocketCaptured = 0;
       let pocketLiberated = 0;
       for (const p of pocket) {
         capturedCellSet.add(`${p.r},${p.c}`);
         const cell = grid[p.r][p.c];
-        if (cell.soldier === opponent && cell.capturedBy === null) {
+        if (cell.soldier !== null && cell.soldier !== activePlayer && cell.capturedBy === null) {
           cell.capturedBy = activePlayer;
           pocketCaptured += 1;
           capturedCount += 1;
-        } else if (cell.soldier === activePlayer && cell.capturedBy === opponent) {
+        } else if (cell.soldier === activePlayer && cell.capturedBy !== null) {
           cell.capturedBy = null;
           pocketLiberated += 1;
           liberatedCount += 1;
-        } else if (cell.soldier === null) {
+        } else if (cell.soldier === null && cell.lockedBy !== 'storm') {
           if (cell.lockedBy !== activePlayer) {
             lockedCount += 1;
           }
@@ -398,7 +501,6 @@ export function resolveCaptures(
     }
   }
 
-  // Any opponent territory whose interior is completely engulfed by this capture is superseded.
   const removedTerritoryIds: string[] = [];
   const remainingTerritories = territories.filter((t) => {
     if (t.owner === activePlayer) return true;
@@ -422,9 +524,29 @@ export function resolveCaptures(
   };
 }
 
-export function determineWinner(scores: Record<Player, number>): Player | 'draw' {
-  if (scores.blue > scores.red) return 'blue';
-  if (scores.red > scores.blue) return 'red';
+export function determineWinner(
+  scores: Record<Player, number>,
+  factions: readonly Player[] = ['blue', 'red'],
+  eliminatedPlayers: readonly Player[] = []
+): Player | 'draw' {
+  const elimSet = new Set(eliminatedPlayers);
+  let bestScore = -1;
+  let leaders: Player[] = [];
+
+  for (const p of factions) {
+    // Non-eliminated survivor bonus tiebreaker is handled only if scores tie
+    const sc = scores[p] ?? 0;
+    if (sc > bestScore) {
+      bestScore = sc;
+      leaders = [p];
+    } else if (sc === bestScore) {
+      leaders.push(p);
+    }
+  }
+
+  if (leaders.length === 1) return leaders[0];
+  const aliveLeaders = leaders.filter((p) => !elimSet.has(p));
+  if (aliveLeaders.length === 1) return aliveLeaders[0];
   return 'draw';
 }
 
@@ -451,8 +573,6 @@ export function getValidMoves(grid: CellState[][]): Coord[] {
 
 /**
  * Lightweight, allocation-minimal capture simulator for AI lookahead on large grids.
- * Evaluates placing `activePlayer` at `move` (plus optional `extraMove` for 2-ply checks)
- * without cloning CellState objects or tracing perimeter polygons.
  */
 export function simulateCaptureCounts(
   grid: CellState[][],
@@ -462,8 +582,6 @@ export function simulateCaptureCounts(
 ): { capturedCount: number; liberatedCount: number; lockedCount: number } {
   const size = grid.length;
   const total = size * size;
-  const opponent = opponentOf(activePlayer);
-  // 0 = unvisited, 1 = reachable from border, 2 = visited interior
   const visited = new Uint8Array(total);
   const queue = new Int32Array(total);
 
@@ -524,12 +642,12 @@ export function simulateCaptureCounts(
         const pc = idx % size;
         const cell = grid[pr][pc];
 
-        if (isActiveSoldier(cell, opponent)) {
+        if (cell.soldier !== null && cell.soldier !== activePlayer && cell.capturedBy === null) {
           hasActiveOpponent = true;
           pCap += 1;
-        } else if (cell.soldier === activePlayer && cell.capturedBy === opponent) {
+        } else if (cell.soldier === activePlayer && cell.capturedBy !== null) {
           pLib += 1;
-        } else if (cell.soldier === null && cell.lockedBy !== activePlayer) {
+        } else if (cell.soldier === null && cell.lockedBy !== activePlayer && cell.lockedBy !== 'storm') {
           pLock += 1;
         }
 
@@ -556,7 +674,47 @@ export function simulateCaptureCounts(
   return { capturedCount, liberatedCount, lockedCount };
 }
 
-export function applyMove(state: GameState, coord: Coord, nowMs = Date.now()): MoveResult {
+function getNextTurnPlayer(
+  current: Player,
+  factions: readonly Player[],
+  eliminated: readonly Player[]
+): Player {
+  const elimSet = new Set(eliminated);
+  const startIdx = factions.indexOf(current);
+  for (let offset = 1; offset <= factions.length; offset++) {
+    const cand = factions[(Math.max(0, startIdx) + offset) % factions.length];
+    if (!elimSet.has(cand)) return cand;
+  }
+  return current;
+}
+
+function applyStormRingShrink(grid: CellState[][], nextRing: number): void {
+  const size = grid.length;
+  const innerMin = nextRing - 1;
+  const innerMax = size - nextRing;
+
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (r <= innerMin || r >= innerMax || c <= innerMin || c >= innerMax) {
+        const cell = grid[r][c];
+        if (cell.soldier !== null && cell.capturedBy === null) {
+          // Vaporize exposed outer soldiers outside the safe zone
+          cell.soldier = null;
+          cell.lockedBy = 'storm';
+        } else if (cell.soldier === null) {
+          cell.lockedBy = 'storm';
+        }
+      }
+    }
+  }
+}
+
+export function applyMove(
+  state: GameState,
+  coord: Coord,
+  nowMs = Date.now(),
+  playerOverride?: Player
+): MoveResult {
   if (state.gameOver) {
     return {
       valid: false,
@@ -592,7 +750,10 @@ export function applyMove(state: GameState, coord: Coord, nowMs = Date.now()): M
   if (!isValidPlacement(targetCell)) {
     return {
       valid: false,
-      reason: targetCell.soldier !== null ? 'Intersection occupied.' : 'Intersection sealed by capture.',
+      reason:
+        targetCell.soldier !== null
+          ? 'Intersection occupied.'
+          : 'Intersection sealed or inside storm zone.',
       nextState: state,
       capture: {
         capturedCount: 0,
@@ -606,7 +767,7 @@ export function applyMove(state: GameState, coord: Coord, nowMs = Date.now()): M
 
   const snapshot = makeSnapshot(state);
   const nextGrid = cloneGrid(state.grid);
-  const activePlayer = state.activePlayer;
+  const activePlayer = playerOverride ?? state.activePlayer;
   const nextMoveCount = state.moveCount + 1;
 
   nextGrid[r][c].soldier = activePlayer;
@@ -620,10 +781,41 @@ export function applyMove(state: GameState, coord: Coord, nowMs = Date.now()): M
     nowMs
   );
 
+  // Shrink Battle Royale Storm Zone when due
+  let nextStormRing = state.stormRing;
+  if (state.mode === 'royale') {
+    const stormCheck = getRoyaleStormStatus(
+      state.size,
+      state.factions.length,
+      nextMoveCount,
+      state.stormRing
+    );
+    if (stormCheck.canShrinkMore && stormCheck.movesUntilShrink === 0) {
+      nextStormRing = state.stormRing + 1;
+      applyStormRingShrink(nextGrid, nextStormRing);
+    }
+  }
+
   const { scores, activeCounts } = computeCounts(nextGrid);
+
+  // Update elimination list in Battle Royale after initial placement round
+  let nextEliminated = [...state.eliminatedPlayers];
+  if (state.mode === 'royale' && nextMoveCount >= state.factions.length * 2) {
+    for (const p of state.factions) {
+      if (!nextEliminated.includes(p) && activeCounts[p] === 0) {
+        nextEliminated.push(p);
+      }
+    }
+  }
+
+  const remainingAlive = state.factions.filter((p) => !nextEliminated.includes(p));
   const boardFull = !hasAnyValidMove(nextGrid);
-  const gameOver = boardFull;
-  const winner = gameOver ? determineWinner(scores) : null;
+  const royaleLastStanding =
+    state.mode === 'royale' && remainingAlive.length <= 1;
+  const gameOver = boardFull || royaleLastStanding;
+  const winner = gameOver
+    ? determineWinner(scores, state.factions, nextEliminated)
+    : null;
 
   return {
     valid: true,
@@ -631,8 +823,16 @@ export function applyMove(state: GameState, coord: Coord, nowMs = Date.now()): M
     nextState: {
       size: state.size,
       mode: state.mode,
+      demoMode: state.demoMode,
+      aiDifficulty: state.aiDifficulty,
       grid: nextGrid,
-      activePlayer: opponentOf(activePlayer),
+      activePlayer:
+        state.mode === 'realtime'
+          ? state.activePlayer
+          : getNextTurnPlayer(activePlayer, state.factions, nextEliminated),
+      factions: state.factions,
+      eliminatedPlayers: nextEliminated,
+      stormRing: nextStormRing,
       moveCount: nextMoveCount,
       consecutivePasses: 0,
       gameOver,
@@ -641,7 +841,7 @@ export function applyMove(state: GameState, coord: Coord, nowMs = Date.now()): M
       territories: nextTerritories,
       scores,
       activeCounts,
-      history: [...state.history, snapshot],
+      history: state.mode === 'realtime' ? [] : [...state.history, snapshot],
     },
   };
 }
@@ -651,12 +851,22 @@ export function passTurn(state: GameState): GameState {
 
   const snapshot = makeSnapshot(state);
   const nextPasses = state.consecutivePasses + 1;
-  const gameOver = nextPasses >= 2;
-  const winner = gameOver ? determineWinner(state.scores) : null;
+  const aliveCount = Math.max(
+    1,
+    state.factions.length - state.eliminatedPlayers.length
+  );
+  const gameOver = nextPasses >= aliveCount;
+  const winner = gameOver
+    ? determineWinner(state.scores, state.factions, state.eliminatedPlayers)
+    : null;
 
   return {
     ...state,
-    activePlayer: opponentOf(state.activePlayer),
+    activePlayer: getNextTurnPlayer(
+      state.activePlayer,
+      state.factions,
+      state.eliminatedPlayers
+    ),
     moveCount: state.moveCount + 1,
     consecutivePasses: nextPasses,
     gameOver,
@@ -668,12 +878,18 @@ export function passTurn(state: GameState): GameState {
 export function undoLastMove(state: GameState): GameState {
   if (state.history.length === 0) return state;
 
-  // In vs AI modes, undo back to the human ('blue') player's turn if possible
   let stepsToPop = 1;
-  if (state.mode !== 'pvp' && state.history.length >= 2) {
-    const prev = state.history[state.history.length - 1];
-    if (prev.activePlayer === 'red') {
-      stepsToPop = 2;
+  if (
+    state.mode !== 'pvp' &&
+    !state.demoMode &&
+    state.history.length >= 2
+  ) {
+    // Undo back to the human ('blue') player's turn across AI turns
+    for (let k = state.history.length - 1; k >= 0; k--) {
+      if (state.history[k].activePlayer === 'blue') {
+        stepsToPop = state.history.length - k;
+        break;
+      }
     }
   }
 
@@ -683,6 +899,8 @@ export function undoLastMove(state: GameState): GameState {
   return {
     size: state.size,
     mode: state.mode,
+    demoMode: state.demoMode,
+    aiDifficulty: state.aiDifficulty,
     ...restored,
     history: state.history.slice(0, targetIndex),
   };

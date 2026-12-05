@@ -18,6 +18,15 @@ import {
 } from './rules';
 import type { Coord, GameState } from '../types/game';
 import { getTranslations } from '../i18n/translations';
+import { FastBoard } from './fastBoard';
+import {
+  advanceRealtimeEnergies,
+  createRealtimeEnergyMap,
+  getRealtimeDropCost,
+  REALTIME_DROP_CAST_MS,
+  resolveDueRealtimeDrops,
+  scheduleRealtimeDrop,
+} from './realtime';
 
 function playSequence(
   initial: GameState,
@@ -286,6 +295,84 @@ describe('Tactical AI Opponent', () => {
     expect(ru.startBattle.length).toBeGreaterThan(0);
     expect(ru.rulesModal.sec2List.length).toBe(3);
     expect(ru.difficulties.insane.title).toContain('Маршал');
+  });
+
+  it('supports 4-player Battle Royale radial spawns, storm shrinking, and demo AI turns', () => {
+    let royale = createInitialGameState(13, 'royale', {
+      playerCount: 4,
+      demoMode: true,
+      aiDifficulty: 'tactical',
+    });
+    expect(royale.factions).toEqual(['blue', 'red', 'green', 'amber']);
+    expect(royale.activeCounts.blue).toBe(2);
+    expect(royale.activeCounts.red).toBe(2);
+    expect(royale.activeCounts.green).toBe(2);
+    expect(royale.activeCounts.amber).toBe(2);
+
+    // Run 18 full moves across all 4 AI factions until storm ring shrinks at move 16
+    for (let i = 0; i < 18 && !royale.gameOver; i++) {
+      const m = computeAIMove(royale);
+      if (m) royale = applyMove(royale, m).nextState;
+      else royale = passTurn(royale);
+    }
+    expect(royale.stormRing).toBeGreaterThanOrEqual(1);
+    expect(royale.grid[0][0].lockedBy).toBe('storm');
+  });
+
+  it('enforces Real-Time Free-For-All energy costs, drop timer, and collision refund', () => {
+    const rt = createInitialGameState(13, 'realtime', { playerCount: 4, demoMode: false });
+    let energies = createRealtimeEnergyMap(3);
+    let drops: ReturnType<typeof scheduleRealtimeDrop>['pendingDrops'] = [];
+
+    // Find a valid empty corner far from Blue's seeded vanguard -> should cost 2 charges
+    const farCoord = { r: 12, c: 12 };
+    expect(getRealtimeDropCost(rt.grid, 'blue', farCoord)).toBe(2);
+
+    const dropBlue = scheduleRealtimeDrop({
+      state: rt,
+      energies,
+      pendingDrops: drops,
+      player: 'blue',
+      coord: farCoord,
+      nowMs: 1000,
+    });
+    expect(dropBlue.accepted).toBe(true);
+    expect(dropBlue.cost).toBe(2);
+    expect(dropBlue.energies.blue.charges).toBe(1);
+    energies = dropBlue.energies;
+    drops = dropBlue.pendingDrops;
+
+    // Red simultaneously drops on same intersection slightly later -> both in flight!
+    const dropRed = scheduleRealtimeDrop({
+      state: rt,
+      energies,
+      pendingDrops: drops,
+      player: 'red',
+      coord: farCoord,
+      nowMs: 1050,
+    });
+    expect(dropRed.accepted).toBe(true);
+    energies = dropRed.energies;
+    drops = dropRed.pendingDrops;
+
+    // Resolve after cast duration: Blue wins intersection, Red gets 1 charge refunded cleanly
+    const resolved = resolveDueRealtimeDrops({
+      state: rt,
+      energies,
+      pendingDrops: drops,
+      nowMs: 1050 + REALTIME_DROP_CAST_MS + 10,
+    });
+    expect(resolved.nextState.grid[12][12].soldier).toBe('blue');
+    expect(resolved.remainingDrops.length).toBe(0);
+    expect(resolved.nextEnergies.red.charges).toBeGreaterThanOrEqual(2);
+
+    // Regen advances charges smoothly
+    const regen = advanceRealtimeEnergies(resolved.nextEnergies, rt.factions, 2000, 1);
+    expect(regen.blue.charges).toBeGreaterThan(resolved.nextEnergies.blue.charges);
+
+    // FastBoard parity check
+    const fb = FastBoard.fromGrid(resolved.nextState.grid, resolved.nextState.factions);
+    expect(fb.activeCounts[1]).toBe(resolved.nextState.activeCounts.blue);
   });
 });
 

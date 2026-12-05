@@ -1,4 +1,13 @@
-import type { BoardEra } from '../types/game';
+import type { BoardEra, Player } from '../types/game';
+
+export type SpriteTint = Exclude<Player, 'blue' | 'red'>;
+
+const FACTION_RGB: Record<SpriteTint, [number, number, number]> = {
+  green: [40, 224, 112],
+  amber: [250, 178, 32],
+  violet: [182, 98, 252],
+  cyan: [36, 226, 210],
+};
 
 export interface ProcessedSprite {
   canvas: HTMLCanvasElement;
@@ -24,7 +33,7 @@ const CACHE = new Map<string, SpriteEntry>();
  */
 function buildProcessedSprite(
   img: HTMLImageElement,
-  options: { liftRedVisibility?: boolean } = {}
+  options: { liftRedVisibility?: boolean; recolorFromBlue?: SpriteTint } = {}
 ): ProcessedSprite | null {
   if (typeof document === 'undefined') return null;
   const w = img.naturalWidth || img.width;
@@ -124,6 +133,22 @@ function buildProcessedSprite(
             data[p] = Math.min(255, Math.round(r * 1.24 + 10));
             data[p + 1] = Math.min(255, Math.round(g * 1.05));
             data[p + 2] = Math.min(255, Math.round(b * 1.05));
+          }
+        }
+
+        // Recolor blue uniform armor/coats into Emerald Green, Solar Amber, Violet, or Cyan
+        if (options.recolorFromBlue && data[p + 3] > 20) {
+          const r = data[p];
+          const g = data[p + 1];
+          const b = data[p + 2];
+          const isWarmSkin = r - b > 24 && g > 56 && r > 98;
+          const isBlueDominant = b > r + 14 && b >= g * 0.88;
+          if (!isWarmSkin && isBlueDominant) {
+            const [tr, tg, tb] = FACTION_RGB[options.recolorFromBlue];
+            const lum = Math.min(1.15, (b * 0.65 + g * 0.35) / 185);
+            data[p] = Math.min(255, Math.round(tr * lum));
+            data[p + 1] = Math.min(255, Math.round(tg * lum));
+            data[p + 2] = Math.min(255, Math.round(tb * lum));
           }
         }
 
@@ -386,8 +411,9 @@ export function getBattlefieldGroundCanvas(era: BoardEra): HTMLCanvasElement | n
   return canvas;
 }
 
-export function getProcessedSprite(path: string): ProcessedSprite | null {
-  let entry = CACHE.get(path);
+export function getProcessedSprite(path: string, tint?: SpriteTint): ProcessedSprite | null {
+  const cacheKey = tint ? `${path}#${tint}` : path;
+  let entry = CACHE.get(cacheKey);
   if (entry) {
     return entry.status === 'ready' ? entry.sprite : null;
   }
@@ -395,12 +421,13 @@ export function getProcessedSprite(path: string): ProcessedSprite | null {
   if (typeof Image === 'undefined') return null;
 
   entry = { status: 'loading', sprite: null };
-  CACHE.set(path, entry);
+  CACHE.set(cacheKey, entry);
 
   const img = new Image();
   img.onload = () => {
     const processed = buildProcessedSprite(img, {
       liftRedVisibility: path.endsWith('/soldier-red.png'),
+      recolorFromBlue: tint,
     });
     if (processed) {
       entry!.sprite = processed;

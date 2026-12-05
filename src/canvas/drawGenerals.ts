@@ -25,7 +25,7 @@ interface GeneralRenderOptions {
   now: number;
 }
 
-const SPRITE_PATHS: Record<BoardEra, Record<Player, string>> = {
+const SPRITE_PATHS: Record<BoardEra, Record<'blue' | 'red', string>> = {
   modern: {
     blue: './generals/general-blue.png',
     red: './generals/general-red.png',
@@ -154,7 +154,7 @@ export function getGeneralLaunchAnchor(
 
 function drawFallbackVectorGeneral(
   ctx: CanvasRenderingContext2D,
-  player: Player,
+  player: 'blue' | 'red',
   isActiveTurn: boolean,
   justCaptured: boolean,
   now: number
@@ -214,7 +214,7 @@ export function drawSingleGeneral(
   x: number,
   y: number,
   scale: number,
-  player: Player,
+  player: 'blue' | 'red',
   era: BoardEra,
   options: {
     isActiveTurn: boolean;

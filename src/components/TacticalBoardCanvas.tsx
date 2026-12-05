@@ -18,6 +18,7 @@ import type {
   Coord,
   DeploymentEffect,
   Language,
+  PendingDrop,
   Player,
   TerritoryPolygon,
 } from '../types/game';
@@ -48,6 +49,9 @@ interface TacticalBoardCanvasProps {
   activePlayer: Player;
   lastMove: Coord | null;
   effects: DeploymentEffect[];
+  pendingDrops?: PendingDrop[];
+  stormRing?: number;
+  stormWarning?: boolean;
   canInteract: boolean;
   onDeploy: (coord: Coord) => void;
 }
@@ -79,6 +83,9 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
   activePlayer,
   lastMove,
   effects,
+  pendingDrops = [],
+  stormRing = 0,
+  stormWarning = false,
   canInteract,
   onDeploy,
 }) => {
@@ -127,6 +134,9 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
     activePlayer,
     lastMove,
     effects,
+    pendingDrops,
+    stormRing,
+    stormWarning,
     canInteract,
     hoverCoord,
     dimensions,
@@ -144,6 +154,9 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
     activePlayer,
     lastMove,
     effects,
+    pendingDrops,
+    stormRing,
+    stormWarning,
     canInteract,
     hoverCoord,
     dimensions,
@@ -239,6 +252,9 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
             hoverCoord: cur.hoverCoord,
             lastMove: cur.lastMove,
             effects: cur.effects,
+            pendingDrops: cur.pendingDrops,
+            stormRing: cur.stormRing,
+            stormWarning: cur.stormWarning,
             canInteract: cur.canInteract,
             camera: cur.camera,
             view: cur.view,

@@ -6,14 +6,15 @@ import type {
   Coord,
   DeploymentEffect,
   Language,
+  PendingDrop,
   Player,
   TerritoryPolygon,
 } from '../types/game';
 import { formatColumnLabel, isActiveSoldier, isValidPlacement } from '../engine/rules';
 import { DISPATCH_FLIGHT_MS, drawBattlefieldGenerals } from './drawGenerals';
-import { getBattlefieldGroundCanvas, getProcessedSprite } from './spriteLoader';
+import { getBattlefieldGroundCanvas, getProcessedSprite, type SpriteTint } from './spriteLoader';
 
-const SOLDIER_SPRITE_PATHS: Record<BoardEra, Record<Player, string>> = {
+const SOLDIER_SPRITE_PATHS: Record<BoardEra, { blue: string; red: string }> = {
   modern: {
     blue: './soldiers/soldier-blue.png',
     red: './soldiers/soldier-red.png',
@@ -23,6 +24,16 @@ const SOLDIER_SPRITE_PATHS: Record<BoardEra, Record<Player, string>> = {
     red: './soldiers/classic-soldier-red.png',
   },
 };
+
+function getSoldierSprite(era: BoardEra, player: Player) {
+  if (player === 'red') {
+    return getProcessedSprite(SOLDIER_SPRITE_PATHS[era].red);
+  }
+  if (player === 'blue') {
+    return getProcessedSprite(SOLDIER_SPRITE_PATHS[era].blue);
+  }
+  return getProcessedSprite(SOLDIER_SPRITE_PATHS[era].blue, player as SpriteTint);
+}
 
 export interface BoardCamera {
   zoom: number;
@@ -53,6 +64,9 @@ export interface RenderBoardParams {
   hoverCoord: Coord | null;
   lastMove: Coord | null;
   effects: DeploymentEffect[];
+  pendingDrops?: PendingDrop[];
+  stormRing?: number;
+  stormWarning?: boolean;
   canInteract: boolean;
   camera: BoardCamera;
   view: BoardView;
@@ -73,7 +87,8 @@ export const TEAM_COLORS = {
     pedInner: '#38bdf8',
     pedOuter: '#0369a1',
     fillAlpha: 'rgba(125, 211, 252, 0.18)',
-    borderAlpha: 'rgba(125, 211, 252, 0.7)',
+    hatch: 'rgba(56, 189, 248, 0.09)',
+    borderAlpha: 'rgba(125, 211, 252, 0.72)',
     link: 'rgba(125, 211, 252, 0.72)',
     linkGlow: 'rgba(56, 189, 248, 0.28)',
     ring: 'rgba(125, 211, 252, 0.9)',
@@ -88,10 +103,75 @@ export const TEAM_COLORS = {
     pedInner: '#be123c',
     pedOuter: '#4c0519',
     fillAlpha: 'rgba(244, 63, 94, 0.20)',
+    hatch: 'rgba(251, 113, 133, 0.09)',
     borderAlpha: 'rgba(251, 113, 133, 0.72)',
     link: 'rgba(251, 113, 133, 0.72)',
     linkGlow: 'rgba(225, 29, 72, 0.30)',
     ring: 'rgba(251, 113, 133, 0.92)',
+  },
+  green: {
+    primary: '#4ade80',
+    bright: '#dcfce7',
+    mid: '#22c55e',
+    dark: '#15803d',
+    visor: '#bbf7d0',
+    pedTop: '#166534',
+    pedInner: '#22c55e',
+    pedOuter: '#052e16',
+    fillAlpha: 'rgba(34, 197, 94, 0.19)',
+    hatch: 'rgba(74, 222, 128, 0.09)',
+    borderAlpha: 'rgba(74, 222, 128, 0.74)',
+    link: 'rgba(74, 222, 128, 0.74)',
+    linkGlow: 'rgba(34, 197, 94, 0.30)',
+    ring: 'rgba(74, 222, 128, 0.92)',
+  },
+  amber: {
+    primary: '#fbbf24',
+    bright: '#fef3c7',
+    mid: '#f59e0b',
+    dark: '#b45309',
+    visor: '#fde68a',
+    pedTop: '#92400e',
+    pedInner: '#f59e0b',
+    pedOuter: '#451a03',
+    fillAlpha: 'rgba(245, 158, 11, 0.20)',
+    hatch: 'rgba(251, 191, 36, 0.09)',
+    borderAlpha: 'rgba(251, 191, 36, 0.76)',
+    link: 'rgba(251, 191, 36, 0.76)',
+    linkGlow: 'rgba(245, 158, 11, 0.30)',
+    ring: 'rgba(251, 191, 36, 0.92)',
+  },
+  violet: {
+    primary: '#c084fc',
+    bright: '#f3e8ff',
+    mid: '#a855f7',
+    dark: '#6b21a8',
+    visor: '#e9d5ff',
+    pedTop: '#6b21a8',
+    pedInner: '#a855f7',
+    pedOuter: '#2e1065',
+    fillAlpha: 'rgba(168, 85, 247, 0.20)',
+    hatch: 'rgba(192, 132, 252, 0.09)',
+    borderAlpha: 'rgba(192, 132, 252, 0.76)',
+    link: 'rgba(192, 132, 252, 0.76)',
+    linkGlow: 'rgba(168, 85, 247, 0.30)',
+    ring: 'rgba(192, 132, 252, 0.92)',
+  },
+  cyan: {
+    primary: '#2dd4bf',
+    bright: '#ccfbf1',
+    mid: '#14b8a6',
+    dark: '#0f766e',
+    visor: '#99f6e4',
+    pedTop: '#115e59',
+    pedInner: '#14b8a6',
+    pedOuter: '#042f2e',
+    fillAlpha: 'rgba(20, 184, 166, 0.20)',
+    hatch: 'rgba(45, 212, 191, 0.09)',
+    borderAlpha: 'rgba(45, 212, 191, 0.74)',
+    link: 'rgba(45, 212, 191, 0.74)',
+    linkGlow: 'rgba(20, 184, 166, 0.30)',
+    ring: 'rgba(45, 212, 191, 0.92)',
   },
 } as const;
 
@@ -374,7 +454,7 @@ export function drawRealisticSoldierUnit(
 ): boolean {
   if (radius < 5.0) return false;
   const era = options.era ?? 'modern';
-  const sprite = getProcessedSprite(SOLDIER_SPRITE_PATHS[era][player]);
+  const sprite = getSoldierSprite(era, player);
   if (!sprite) return false;
 
   const {
@@ -1142,13 +1222,15 @@ function drawMinimap(
   for (let r = 0; r < size; r++) {
     for (let c = 0; c < size; c++) {
       const cell = grid[r][c];
-      if (!cell.soldier) continue;
-      ctx.fillStyle =
-        cell.capturedBy !== null
-          ? 'rgba(148, 163, 184, 0.45)'
-          : cell.soldier === 'blue'
-            ? '#38bdf8'
-            : '#fb7185';
+      if (cell.lockedBy === 'storm') {
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.36)';
+      } else {
+        if (!cell.soldier) continue;
+        ctx.fillStyle =
+          cell.capturedBy !== null
+            ? 'rgba(148, 163, 184, 0.45)'
+            : TEAM_COLORS[cell.soldier].mid;
+      }
       ctx.beginPath();
       ctx.arc(mx + innerPad + c * dotStep, my + innerPad + r * dotStep, 1.5, 0, Math.PI * 2);
       ctx.fill();
@@ -1357,6 +1439,9 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     hoverCoord,
     lastMove,
     effects,
+    pendingDrops = [],
+    stormRing = 0,
+    stormWarning = false,
     canInteract,
     camera,
     view,
@@ -1461,8 +1546,7 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
 
     ctx.save();
     ctx.clip();
-    ctx.strokeStyle =
-      territory.owner === 'blue' ? 'rgba(56, 189, 248, 0.09)' : 'rgba(251, 113, 133, 0.09)';
+    ctx.strokeStyle = palette.hatch;
     ctx.lineWidth = 1;
     const span = width + height;
     for (let offset = -height; offset < span; offset += 10) {
@@ -1545,17 +1629,65 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
   }
   ctx.restore();
 
-  // 4. Sealed / Locked Empty Intersections
+  // 4. Sealed / Locked Empty Intersections & Battle Royale Storm Hazard Perimeter
+  if (stormRing > 0 && stormRing < Math.floor(size / 2)) {
+    const safeMin = stormRing;
+    const safeMax = size - 1 - stormRing;
+    const sTL = projCoord({ r: safeMin, c: safeMin });
+    const sTR = projCoord({ r: safeMin, c: safeMax });
+    const sBR = projCoord({ r: safeMax, c: safeMax });
+    const sBL = projCoord({ r: safeMax, c: safeMin });
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(249, 115, 22, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = 'rgba(239, 68, 68, 0.65)';
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(sTL.x, sTL.y);
+    ctx.lineTo(sTR.x, sTR.y);
+    ctx.lineTo(sBR.x, sBR.y);
+    ctx.lineTo(sBL.x, sBL.y);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (stormWarning && stormRing + 1 < Math.floor(size / 2)) {
+    const wMin = stormRing + 1;
+    const wMax = size - 1 - (stormRing + 1);
+    const wTL = projCoord({ r: wMin, c: wMin });
+    const wTR = projCoord({ r: wMin, c: wMax });
+    const wBR = projCoord({ r: wMax, c: wMax });
+    const wBL = projCoord({ r: wMax, c: wMin });
+    const warnPulse = 0.45 + 0.45 * Math.sin(now * 0.008);
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(251, 191, 36, ${warnPulse.toFixed(2)})`;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(wTL.x, wTL.y);
+    ctx.lineTo(wTR.x, wTR.y);
+    ctx.lineTo(wBR.x, wBR.y);
+    ctx.lineTo(wBL.x, wBL.y);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   for (let r = minVisibleR; r <= maxVisibleR; r++) {
     for (let c = minVisibleC; c <= maxVisibleC; c++) {
       const cell = grid[r][c];
       if (cell.soldier === null && cell.lockedBy !== null) {
         const pt = projCoord({ r, c });
         const lockColor =
-          cell.lockedBy === 'blue' ? 'rgba(56, 189, 248, 0.48)' : 'rgba(251, 113, 133, 0.48)';
+          cell.lockedBy === 'storm'
+            ? 'rgba(249, 115, 22, 0.45)'
+            : TEAM_COLORS[cell.lockedBy].borderAlpha;
         ctx.save();
         ctx.strokeStyle = lockColor;
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = cell.lockedBy === 'storm' ? 1.5 : 1.2;
         const m = Math.max(2, Math.min(6, layout.step * 0.11 * pt.scale));
         const my = view === '3d' ? m * pitchCos : m;
         ctx.beginPath();
@@ -1816,6 +1948,59 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
         }
       }
     }
+  }
+
+  // 9B. Real-Time Free-For-All Incoming Drop Beacons
+  for (const drop of pendingDrops) {
+    const pt = projCoord(drop.coord);
+    const palette = TEAM_COLORS[drop.player];
+    const dur = Math.max(1, drop.landsAtMs - drop.placedAtMs);
+    const prog = Math.max(0, Math.min(1, (now - drop.placedAtMs) / dur));
+    const rx = layout.unitRadius * 1.32 * pt.scale;
+    const ry = view === '3d' ? rx * pitchCos : rx;
+
+    ctx.save();
+    // Dashed base lock target
+    ctx.strokeStyle = palette.borderAlpha;
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.ellipse(pt.x, pt.y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Sweeping cast-timer countdown arc
+    ctx.setLineDash([]);
+    ctx.strokeStyle = palette.primary;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(
+      pt.x,
+      pt.y,
+      rx * 0.85,
+      ry * 0.85,
+      0,
+      -Math.PI / 2,
+      -Math.PI / 2 + prog * Math.PI * 2
+    );
+    ctx.stroke();
+
+    // Descending ghost silhouette
+    const dropLift = (1 - prog) * Math.max(12, layout.step * 0.85) * pt.scale;
+    drawRealisticSoldierUnit(
+      ctx,
+      pt.x,
+      pt.y - dropLift,
+      layout.unitRadius * pt.scale,
+      drop.player,
+      view,
+      {
+        era,
+        ghost: true,
+        scale: 0.72 + 0.28 * prog,
+        dropHeight: dropLift,
+      }
+    );
+    ctx.restore();
   }
 
   // 10. Sticky Tactical Coordinate Labels

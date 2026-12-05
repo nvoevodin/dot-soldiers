@@ -9,7 +9,15 @@ export interface UrlMatchConfig {
 }
 
 const VALID_BOARDS: readonly BoardSize[] = [9, 13, 19, 25, 31, 39];
-const VALID_MODES: readonly GameMode[] = ['easy', 'tactical', 'advanced', 'insane', 'pvp'];
+const VALID_MODES: readonly GameMode[] = [
+  'easy',
+  'tactical',
+  'advanced',
+  'insane',
+  'pvp',
+  'royale',
+  'realtime',
+];
 const VALID_VIEWS: readonly BoardView[] = ['2d', '3d'];
 const VALID_ERAS: readonly BoardEra[] = ['modern', 'classic'];
 const VALID_LANGS: readonly Language[] = ['en', 'ru'];

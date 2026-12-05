@@ -1,4 +1,4 @@
-import type { BoardSize, GameMode, Language } from '../types/game';
+import type { AIDifficulty, BoardSize, GameMode, Language, Player } from '../types/game';
 
 export const TRANSLATIONS = {
   en: {
@@ -15,22 +15,39 @@ export const TRANSLATIONS = {
     nextTrackTitle: 'Skip to next 8-bit track',
     step1Title: '1 · Select Game Mode',
     step2Title: '2 · AI Difficulty',
+    step2RoyaleTitle: '2 · Battle Royale Setup',
+    step2RealtimeTitle: '2 · Real-Time Blitz Setup',
     stepSetupTitle: (idx: number) => `${idx} · Battlefield Setup`,
     back: 'Back',
+    continueBtn: 'Continue',
     singlePlayerTitle: 'Single Player · vs AI',
-    singlePlayerDesc: 'Choose AI commander difficulty',
+    singlePlayerDesc: '1v1 tactical duel against AI',
     passAndPlayTitle: 'Pass & Play · 2P',
     passAndPlayDesc: '2 commanders on one screen',
+    royaleTitle: 'Battle Royale · 3–6P',
+    royaleDesc: 'Shrinking storm ring & survival',
+    realtimeTitle: 'Real-Time Free-For-All',
+    realtimeDesc: 'No turns · energy & 0.65s drop cast',
     fieldManualAndRules: 'Field Manual & Rules',
     difficulties: {
       easy: { title: 'Easy · Recruit', desc: 'Light patrol AI' },
       tactical: { title: 'Tactical · Captain', desc: 'Captures & defense' },
-      advanced: { title: 'Advanced · Major', desc: '2-move forks & chokes' },
-      insane: { title: 'Insane · Warlord', desc: 'Ruthless lookahead AI' },
-    } as Record<Exclude<GameMode, 'pvp'>, { title: string; desc: string }>,
+      advanced: { title: 'Advanced · Major', desc: '3-ply search & min-cut chokes' },
+      insane: { title: 'Insane · Warlord', desc: '4-ply deep lookahead AI' },
+    } as Record<AIDifficulty, { title: string; desc: string }>,
+    factionsCountLabel: 'Commanders',
+    botSkillLabel: 'AI Skill',
+    participationLabel: 'Control Mode',
+    playVsAiOpt: 'Play vs AI',
+    watchDemoOpt: 'AI Demo (Spectate)',
+    demoModeHint: 'All factions controlled by AI so you can watch tactics live!',
     commander: 'Commander',
     passAndPlayShort: 'Pass & Play (2P)',
     vsAiPrefix: 'vs AI',
+    royaleBadge: (n: number, demo: boolean) =>
+      `Royale ${n}P${demo ? ' · AI Demo' : ''}`,
+    realtimeBadge: (n: number, demo: boolean) =>
+      `Real-Time ${n}P${demo ? ' · AI Demo' : ''}`,
     gridSize: 'Grid Size',
     sizeTitles: {
       9: 'Blitz',
@@ -45,6 +62,7 @@ export const TRANSLATIONS = {
     eraModernShort: 'Modern',
     eraClassicShort: '17–18c',
     startBattle: 'Start Battle!',
+    watchDemoBtn: 'Watch AI Demo!',
     rules: 'Rules',
     exit: 'Exit',
     settings: 'Settings',
@@ -52,12 +70,22 @@ export const TRANSLATIONS = {
     blueFull: 'Blue Vanguard',
     redMobileAi: 'Red AI',
     redMobilePvp: 'Red',
+    playerNames: {
+      blue: 'Blue',
+      red: 'Red',
+      green: 'Green',
+      amber: 'Amber',
+      violet: 'Violet',
+      cyan: 'Teal',
+    } as Record<Player, string>,
     redTeamLabels: {
       easy: 'Red AI · Easy',
       tactical: 'Red AI · Tactical',
       advanced: 'Red AI · Advanced',
       insane: 'Red AI · Insane',
       pvp: 'Red Syndicate',
+      royale: 'Royale AI',
+      realtime: 'Real-Time AI',
     } as Record<GameMode, string>,
     modeLabels: {
       easy: 'AI Easy',
@@ -65,6 +93,8 @@ export const TRANSLATIONS = {
       advanced: 'AI Advanced',
       insane: 'AI Insane',
       pvp: 'Pass & Play',
+      royale: 'Battle Royale',
+      realtime: 'Real-Time FFA',
     } as Record<GameMode, string>,
     yourTurn: 'YOUR TURN',
     thinking: 'THINKING',
@@ -85,6 +115,7 @@ export const TRANSLATIONS = {
     blueWins: 'Blue Vanguard Wins!',
     redPvpWins: 'Red Syndicate Wins!',
     redAiWins: 'Red AI Wins!',
+    factionWins: (name: string) => `${name} Army Wins!`,
     blueScoreWord: 'Blue',
     redScoreWord: 'Red',
     playAgain: 'Play Again',
@@ -115,18 +146,32 @@ export const TRANSLATIONS = {
     zoomInTitle: 'Zoom In (+)',
     zoomMaxTitle: 'Zoom in to 9×9 scale',
     resetCam: 'Reset',
+    demoSpectateBadge: 'AI DEMO · SPECTATE',
+    demoShortBadge: 'DEMO',
+    speedBtn: (mult: number) => `${mult}× SPEED`,
+    stormRingBadge: (ring: number, warn: boolean, movesLeft: number) =>
+      ring === 0 && !warn
+        ? `ZONE SHRINK IN ${movesLeft}`
+        : warn
+          ? `STORM WARNING · ${movesLeft}M`
+          : `STORM R${ring}`,
+    rtEnergyLabel: (charges: number, max: number) => `ENERGY ${charges}/${max}`,
+    rtHint: 'Near unit: 1⚡ · Far drop: 2⚡',
+    eliminatedTag: 'OUT',
     events: {
       init: 'Grid online. Blue Vanguard deploys first.',
       newMatch: (size: number, modeLabel: string) =>
-        `New ${size}×${size} match (${modeLabel}). Blue deploys first.`,
+        `New ${size}×${size} match (${modeLabel}). Ready for deployment!`,
       deployed: (team: string, coord: string) => `${team} deployed at ${coord}`,
       captured: (team: string, coord: string, parts: string) =>
         `${team} sealed perimeter at ${coord} (${parts})`,
+      stormShrink: (ring: number) =>
+        `Storm closed Ring ${ring}! Outer border scorched.`,
       capCount: (n: number) => `+${n} captured`,
       libCount: (n: number) => `${n} liberated`,
       passed: (team: string) => `${team} passed turn.`,
       consecutivePass: (team: string) =>
-        `${team} passed — consecutive pass ends match.`,
+        `${team} passed — all active passed, ending match.`,
       reverted: 'Turn reverted via tactical undo.',
       teamBlue: 'BLUE',
       teamRedHuman: 'RED',
@@ -149,9 +194,9 @@ export const TRANSLATIONS = {
       sec3Title: 'Liberation & Counter-Capture',
       sec3Body:
         "Surround an opponent's perimeter wall and close a valid capture around it to capture their wall and liberate any captured friendly soldiers inside.",
-      sec4Title: 'Empty Loops & Match End',
+      sec4Title: 'Battle Royale & Real-Time Blitz',
       sec4Body:
-        'Closing a ring with no active enemies inside stays open to both players. Two consecutive passes or a full grid ends the match — highest score wins!',
+        'Battle Royale (3–6P) adds symmetrical radial vanguards and a shrinking outer Storm Zone that forces survivors inward. Real-Time Blitz removes turns: spend regenerating Energy (1⚡ near allies, 2⚡ long drop) with a 0.65s landing beacon so fights erupt across the map fairly!',
       cta: 'Back to Battle',
     },
   },
@@ -169,22 +214,39 @@ export const TRANSLATIONS = {
     nextTrackTitle: 'Следующий 8-битный трек',
     step1Title: '1 · Выбор режима игры',
     step2Title: '2 · Сложность ИИ',
+    step2RoyaleTitle: '2 · Королевская битва',
+    step2RealtimeTitle: '2 · Режим в реальном времени',
     stepSetupTitle: (idx: number) => `${idx} · Настройка боя`,
     back: 'Назад',
+    continueBtn: 'Далее',
     singlePlayerTitle: 'Одиночная · против ИИ',
-    singlePlayerDesc: 'Выберите уровень командира ИИ',
+    singlePlayerDesc: 'Дуэль 1 на 1 против ИИ',
     passAndPlayTitle: 'На одном экране · 2И',
     passAndPlayDesc: 'Два командира на одном устройстве',
+    royaleTitle: 'Королевская битва · 3–6И',
+    royaleDesc: 'Сужающаяся буря и выживание',
+    realtimeTitle: 'В реальном времени (Без ходов)',
+    realtimeDesc: 'Энергия + 0.65с десант по всей карте',
     fieldManualAndRules: 'Устав и правила игры',
     difficulties: {
       easy: { title: 'Лёгкий · Рядовой', desc: 'Лёгкий патруль ИИ' },
       tactical: { title: 'Тактика · Капитан', desc: 'Захваты и оборона' },
-      advanced: { title: 'Профи · Майор', desc: 'Вилки в 2 хода и зажимы' },
-      insane: { title: 'Безумный · Маршал', desc: 'Глубокий просчёт наперёд' },
-    } as Record<Exclude<GameMode, 'pvp'>, { title: string; desc: string }>,
+      advanced: { title: 'Профи · Майор', desc: '3-ходовой расчёт и перехват' },
+      insane: { title: 'Безумный · Маршал', desc: 'Глубокий 4-ходовой просчёт' },
+    } as Record<AIDifficulty, { title: string; desc: string }>,
+    factionsCountLabel: 'Армий на поле',
+    botSkillLabel: 'Уровень ИИ',
+    participationLabel: 'Управление',
+    playVsAiOpt: 'Играть против ИИ',
+    watchDemoOpt: 'Демо ИИ (Зритель)',
+    demoModeHint: 'Всеми армиями управляет ИИ — наблюдайте за боем вживую!',
     commander: 'Режим',
     passAndPlayShort: 'На одном экране (2И)',
     vsAiPrefix: 'против ИИ',
+    royaleBadge: (n: number, demo: boolean) =>
+      `Битва ${n}И${demo ? ' · Демо ИИ' : ''}`,
+    realtimeBadge: (n: number, demo: boolean) =>
+      `Реал-Тайм ${n}И${demo ? ' · Демо ИИ' : ''}`,
     gridSize: 'Размер поля',
     sizeTitles: {
       9: 'Блиц',
@@ -199,6 +261,7 @@ export const TRANSLATIONS = {
     eraModernShort: 'Соврем.',
     eraClassicShort: 'XVII–XVIII',
     startBattle: 'В бой!',
+    watchDemoBtn: 'Смотреть Демо!',
     rules: 'Правила',
     exit: 'Выход',
     settings: 'Настройки',
@@ -206,12 +269,22 @@ export const TRANSLATIONS = {
     blueFull: 'Синий авангард',
     redMobileAi: 'ИИ Красн.',
     redMobilePvp: 'Красные',
+    playerNames: {
+      blue: 'Синие',
+      red: 'Красные',
+      green: 'Зелёные',
+      amber: 'Жёлтые',
+      violet: 'Фиолет.',
+      cyan: 'Бирюз.',
+    } as Record<Player, string>,
     redTeamLabels: {
       easy: 'ИИ · Лёгкий',
       tactical: 'ИИ · Тактика',
       advanced: 'ИИ · Майор',
       insane: 'ИИ · Маршал',
       pvp: 'Красный синдикат',
+      royale: 'ИИ Королевской',
+      realtime: 'ИИ Реал-Тайм',
     } as Record<GameMode, string>,
     modeLabels: {
       easy: 'ИИ Лёгкий',
@@ -219,6 +292,8 @@ export const TRANSLATIONS = {
       advanced: 'ИИ Профи',
       insane: 'ИИ Маршал',
       pvp: 'На 1 экране',
+      royale: 'Корол. битва',
+      realtime: 'Реал-Тайм',
     } as Record<GameMode, string>,
     yourTurn: 'ВАШ ХОД',
     thinking: 'ДУМАЕТ',
@@ -239,6 +314,7 @@ export const TRANSLATIONS = {
     blueWins: 'Победа Синих!',
     redPvpWins: 'Победа Красных!',
     redAiWins: 'Победа Красного ИИ!',
+    factionWins: (name: string) => `Победа армии: ${name}!`,
     blueScoreWord: 'Синие',
     redScoreWord: 'Красные',
     playAgain: 'Ещё раз',
@@ -269,18 +345,32 @@ export const TRANSLATIONS = {
     zoomInTitle: 'Приблизить (+)',
     zoomMaxTitle: 'Приблизить до масштаба 9×9',
     resetCam: 'Сброс',
+    demoSpectateBadge: 'ДЕМО ИИ · ЗРИТЕЛЬ',
+    demoShortBadge: 'ДЕМО',
+    speedBtn: (mult: number) => `СКОРОСТЬ ${mult}×`,
+    stormRingBadge: (ring: number, warn: boolean, movesLeft: number) =>
+      ring === 0 && !warn
+        ? `БУРЯ ЧЕРЕЗ ${movesLeft}`
+        : warn
+          ? `УГРОЗА БУРИ · ${movesLeft}`
+          : `БУРЯ R${ring}`,
+    rtEnergyLabel: (charges: number, max: number) => `ЭНЕРГИЯ ${charges}/${max}`,
+    rtHint: 'Рядом: 1⚡ · Дальняя высадка: 2⚡',
+    eliminatedTag: 'ВЫБ.',
     events: {
       init: 'Сетка готова. Синий авангард ходит первым.',
       newMatch: (size: number, modeLabel: string) =>
-        `Новый бой ${size}×${size} (${modeLabel}). Синие ходят первыми.`,
+        `Новый бой ${size}×${size} (${modeLabel}). Бой начался!`,
       deployed: (team: string, coord: string) => `${team}: высадка на ${coord}`,
       captured: (team: string, coord: string, parts: string) =>
         `${team} замкнули периметр на ${coord} (${parts})`,
+      stormShrink: (ring: number) =>
+        `Буря сжала кольцо ${ring}! Внешний край выжжен.`,
       capCount: (n: number) => `+${n} взято`,
       libCount: (n: number) => `${n} освобожд.`,
       passed: (team: string) => `${team} пропустили ход.`,
       consecutivePass: (team: string) =>
-        `${team}: второй пас подряд — конец боя.`,
+        `${team}: все пропустили ход — конец боя.`,
       reverted: 'Ход отменён тактическим откатом.',
       teamBlue: 'СИНИЕ',
       teamRedHuman: 'КРАСНЫЕ',
@@ -303,9 +393,9 @@ export const TRANSLATIONS = {
       sec3Title: 'Освобождение и контрзахват',
       sec3Body:
         'Окружите внешний периметр противника и замкните свой контур вокруг него, чтобы захватить его стену и освободить ранее пленных союзников внутри.',
-      sec4Title: 'Пустые кольца и конец игры',
+      sec4Title: 'Королевская битва и Реал-Тайм',
       sec4Body:
-        'Замкнутый контур без активных врагов внутри остаётся открытым для обеих сторон. Два паса подряд или заполнение поля завершают бой — побеждает набравший больше очков!',
+        'В Королевской битве (3–6 армий) высадка симметрична, а внешняя Буря постепенно сужает зону боя к центру. В режиме Реального Времени ходов нет: тратьте заряды энергии (1⚡ у своих войск, 2⚡ дальний десант) с маяком 0.65с!',
       cta: 'Вернуться в бой',
     },
   },

@@ -1,17 +1,36 @@
 import {
+  FastBoard,
+  ID_TO_PLAYER,
+  PLAYER_TO_ID,
+} from './fastBoard';
+import {
   DIRS_4,
   DIRS_8,
-  cloneGrid,
-  computeCounts,
-  findBorderReachable,
+  getRoyaleStormStatus,
   getValidMoves,
   isActiveSoldier,
   isValidPlacement,
   opponentOf,
-  resolveCaptures,
-  simulateCaptureCounts,
 } from './rules';
-import type { CellState, Coord, GameState, Player } from '../types/game';
+import type {
+  AIDifficulty,
+  CellState,
+  Coord,
+  GameState,
+  PendingDrop,
+  Player,
+} from '../types/game';
+
+const KNIGHT_MOVES: readonly Coord[] = [
+  { r: -2, c: -1 },
+  { r: -2, c: 1 },
+  { r: -1, c: -2 },
+  { r: -1, c: 2 },
+  { r: 1, c: -2 },
+  { r: 1, c: 2 },
+  { r: 2, c: -1 },
+  { r: 2, c: 1 },
+];
 
 const DIRS_DIAG: readonly Coord[] = [
   { r: -1, c: -1 },
@@ -20,886 +39,958 @@ const DIRS_DIAG: readonly Coord[] = [
   { r: 1, c: 1 },
 ];
 
-function hasAnySoldier(grid: CellState[][]): boolean {
-  for (let r = 0; r < grid.length; r++) {
-    for (let c = 0; c < grid[r].length; c++) {
-      if (grid[r][c].soldier !== null) return true;
-    }
-  }
-  return false;
+export interface AIOptions {
+  playerOverride?: Player;
+  excludeCoords?: Coord[];
+  pendingDrops?: PendingDrop[];
+  availableCharges?: number;
 }
 
-function centerProximity(coord: Coord, size: number): number {
+function centerProximity(r: number, c: number, size: number): number {
   const mid = (size - 1) / 2;
-  const dist = Math.hypot(coord.r - mid, coord.c - mid);
+  const dist = Math.hypot(r - mid, c - mid);
   const maxDist = Math.hypot(mid, mid) || 1;
   return 1 - dist / maxDist;
 }
 
-function count8Neighbors(grid: CellState[][], coord: Coord, player: Player): number {
-  const size = grid.length;
-  let count = 0;
-  for (const d of DIRS_8) {
-    const nr = coord.r + d.r;
-    const nc = coord.c + d.c;
-    if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
-      if (isActiveSoldier(grid[nr][nc], player)) count += 1;
-    }
+function hasAnyActiveOnFastBoard(fb: FastBoard): boolean {
+  for (let i = 0; i < fb.total; i++) {
+    if (fb.isAnyActive(i)) return true;
   }
-  return count;
-}
-
-function count4Neighbors(grid: CellState[][], coord: Coord, player: Player): number {
-  const size = grid.length;
-  let count = 0;
-  for (const d of DIRS_4) {
-    const nr = coord.r + d.r;
-    const nc = coord.c + d.c;
-    if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
-      if (isActiveSoldier(grid[nr][nc], player)) count += 1;
-    }
-  }
-  return count;
-}
-
-function countDiagNeighbors(grid: CellState[][], coord: Coord, player: Player): number {
-  const size = grid.length;
-  let count = 0;
-  for (const d of DIRS_DIAG) {
-    const nr = coord.r + d.r;
-    const nc = coord.c + d.c;
-    if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
-      if (isActiveSoldier(grid[nr][nc], player)) count += 1;
-    }
-  }
-  return count;
+  return false;
 }
 
 /**
- * Easy AI: prioritizes valid intersections adjacent (8-way) to existing soldiers near the center.
+ * Shortest 4-way distance from outer edges without crossing active blocking walls.
  */
-function pickEasyMove(state: GameState): Coord | null {
-  const validMoves = getValidMoves(state.grid);
-  if (validMoves.length === 0) return null;
-
-  const size = state.size;
-  if (!hasAnySoldier(state.grid)) {
-    const mid = Math.floor(size / 2);
-    return { r: mid, c: mid };
-  }
-
-  const adjacentMoves: { coord: Coord; score: number }[] = [];
-  for (const coord of validMoves) {
-    const friendlyAdj = count8Neighbors(state.grid, coord, state.activePlayer);
-    const enemyAdj = count8Neighbors(state.grid, coord, opponentOf(state.activePlayer));
-    const totalAdj = friendlyAdj + enemyAdj;
-    if (totalAdj > 0) {
-      const score =
-        centerProximity(coord, size) * 10 +
-        Math.min(totalAdj, 3) * 2 +
-        Math.random() * 2.5;
-      adjacentMoves.push({ coord, score });
-    }
-  }
-
-  if (adjacentMoves.length > 0) {
-    adjacentMoves.sort((a, b) => b.score - a.score);
-    const poolSize = Math.min(3, adjacentMoves.length);
-    return adjacentMoves[Math.floor(Math.random() * poolSize)].coord;
-  }
-
-  validMoves.sort((a, b) => centerProximity(b, size) - centerProximity(a, size));
-  return validMoves[0];
-}
-
-/**
- * Computes shortest 4-way distance from outer edges for cells NOT blocked by `blocker`.
- * High distance inside a pocket highlights bottleneck exits ("chokes") and endangered groups.
- */
-function buildBorderDistanceMap(grid: CellState[][], blocker: Player): number[][] {
-  const size = grid.length;
-  const dist = Array.from({ length: size }, () => Array<number>(size).fill(Infinity));
-  const queueR: number[] = [];
-  const queueC: number[] = [];
-
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (r !== 0 && r !== size - 1 && c !== 0 && c !== size - 1) continue;
-      const cell = grid[r][c];
-      if (isActiveSoldier(cell, blocker) || cell.lockedBy === blocker) continue;
-      dist[r][c] = 0;
-      queueR.push(r);
-      queueC.push(c);
-    }
-  }
-
+function buildFastBorderDistance(
+  fb: FastBoard,
+  isBlockerFn: (idx: number) => boolean
+): Int16Array {
+  const s = fb.size;
+  const dist = new Int16Array(fb.total);
+  dist.fill(999);
+  const q = new Int32Array(fb.total);
   let head = 0;
-  while (head < queueR.length) {
-    const cr = queueR[head];
-    const cc = queueC[head];
-    head += 1;
-    const nextDist = dist[cr][cc] + 1;
+  let tail = 0;
 
-    for (const d of DIRS_4) {
-      const nr = cr + d.r;
-      const nc = cc + d.c;
-      if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
-      if (dist[nr][nc] <= nextDist) continue;
-      const cell = grid[nr][nc];
-      if (isActiveSoldier(cell, blocker) || cell.lockedBy === blocker) continue;
-      dist[nr][nc] = nextDist;
-      queueR.push(nr);
-      queueC.push(nc);
-    }
+  const tryPush = (i: number, d: number) => {
+    if (dist[i] <= d || isBlockerFn(i)) return;
+    dist[i] = d;
+    q[tail++] = i;
+  };
+
+  for (let i = 0; i < s; i++) {
+    tryPush(i, 0);
+    tryPush((s - 1) * s + i, 0);
+    tryPush(i * s, 0);
+    tryPush(i * s + (s - 1), 0);
+  }
+
+  while (head < tail) {
+    const cur = q[head++];
+    const nd = dist[cur] + 1;
+    const r = (cur / s) | 0;
+    const c = cur % s;
+    if (r > 0) tryPush(cur - s, nd);
+    if (r + 1 < s) tryPush(cur + s, nd);
+    if (c > 0) tryPush(cur - 1, nd);
+    if (c + 1 < s) tryPush(cur + 1, nd);
   }
 
   return dist;
 }
 
-/**
- * Checks if a coordinate is trapped inside a small enclosed or near-closed enemy pocket.
- */
-function evaluateTrapPenalty(
-  grid: CellState[][],
-  coord: Coord,
-  aiPlayer: Player,
-  opponent: Player
-): number {
-  const size = grid.length;
-  const opp4 = count4Neighbors(grid, coord, opponent);
-  const opp8 = count8Neighbors(grid, coord, opponent);
-
-  if (opp4 >= 4) return 480;
-
-  const visited = new Set<string>();
-  const queue: Coord[] = [coord];
-  visited.add(`${coord.r},${coord.c}`);
-  let reachedBorder = false;
-  let friendlyAlliesInside = 0;
-
-  let head = 0;
-  while (head < queue.length && visited.size < 18) {
-    const cur = queue[head++];
-    if (cur.r === 0 || cur.r === size - 1 || cur.c === 0 || cur.c === size - 1) {
-      reachedBorder = true;
-      break;
-    }
-    for (const d of DIRS_4) {
-      const nr = cur.r + d.r;
-      const nc = cur.c + d.c;
-      if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
-      const key = `${nr},${nc}`;
-      if (visited.has(key)) continue;
-      const cell = grid[nr][nc];
-      if (isActiveSoldier(cell, opponent) || cell.lockedBy === opponent) continue;
-      if (isActiveSoldier(cell, aiPlayer)) friendlyAlliesInside += 1;
-      visited.add(key);
-      queue.push({ r: nr, c: nc });
-    }
-  }
-
-  if (!reachedBorder && visited.size <= 4 && friendlyAlliesInside === 0) {
-    return 440;
-  }
-  if (!reachedBorder && visited.size <= 8 && opp4 >= 2 && friendlyAlliesInside <= 1) {
-    return 250;
-  }
-  if (opp4 === 3 && opp8 >= 5) {
-    return 190;
-  }
-  return 0;
-}
-
-function buildFriendlyComponentMap(grid: CellState[][], player: Player): number[][] {
-  const size = grid.length;
-  const map = Array.from({ length: size }, () => Array<number>(size).fill(0));
+function buildFastComponentMap(fb: FastBoard, playerId: number): Int32Array {
+  const s = fb.size;
+  const map = new Int32Array(fb.total);
+  const q = new Int32Array(fb.total);
   let nextId = 1;
 
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (!isActiveSoldier(grid[r][c], player) || map[r][c] !== 0) continue;
-      const id = nextId++;
-      const queue: Coord[] = [{ r, c }];
-      map[r][c] = id;
-      let head = 0;
-      while (head < queue.length) {
-        const cur = queue[head++];
-        for (const d of DIRS_8) {
-          const nr = cur.r + d.r;
-          const nc = cur.c + d.c;
-          if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
-          if (map[nr][nc] !== 0 || !isActiveSoldier(grid[nr][nc], player)) continue;
-          map[nr][nc] = id;
-          queue.push({ r: nr, c: nc });
-        }
+  for (let i = 0; i < fb.total; i++) {
+    if (!fb.isActive(i, playerId) || map[i] !== 0) continue;
+    const id = nextId++;
+    let head = 0;
+    let tail = 0;
+    map[i] = id;
+    q[tail++] = i;
+    while (head < tail) {
+      const cur = q[head++];
+      const r = (cur / s) | 0;
+      const c = cur % s;
+      for (const d of DIRS_8) {
+        const nr = r + d.r;
+        const nc = c + d.c;
+        if (nr < 0 || nr >= s || nc < 0 || nc >= s) continue;
+        const ni = nr * s + nc;
+        if (map[ni] !== 0 || !fb.isActive(ni, playerId)) continue;
+        map[ni] = id;
+        q[tail++] = ni;
       }
     }
   }
-
   return map;
 }
 
-function countBridgedFriendlyComponents(
-  grid: CellState[][],
-  coord: Coord,
-  componentMap: number[][]
-): number {
-  const size = grid.length;
-  const seen = new Set<number>();
-  for (const d of DIRS_8) {
-    const nr = coord.r + d.r;
-    const nc = coord.c + d.c;
-    if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
-      const id = componentMap[nr][nc];
-      if (id > 0) seen.add(id);
-    }
-  }
-  return seen.size;
-}
+function gatherCandidateIndices(
+  fb: FastBoard,
+  radius = 2,
+  excludeSet?: Set<number>
+): number[] {
+  const s = fb.size;
+  const out: number[] = [];
 
-/**
- * Evaluates tactical pocket attack (choking enemy escape funnels) and defense (escaping narrow traps).
- */
-function evaluateFunnelTactics(
-  grid: CellState[][],
-  coord: Coord,
-  player: Player,
-  opponent: Player,
-  oppDist: number[][],
-  playerDist: number[][]
-): number {
-  const size = grid.length;
-  let bonus = 0;
-
-  // 1. Offensive Choke: Is `coord` closing a narrow border-escape funnel of an enemy group?
-  const myOppDist = oppDist[coord.r][coord.c];
-  if (Number.isFinite(myOppDist) && myOppDist >= 3) {
-    let deeperEnemyCount = 0;
-    for (let dr = -2; dr <= 2; dr++) {
-      for (let dc = -2; dc <= 2; dc++) {
-        if (dr === 0 && dc === 0) continue;
-        const nr = coord.r + dr;
-        const nc = coord.c + dc;
-        if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
-        if (
-          isActiveSoldier(grid[nr][nc], opponent) &&
-          Number.isFinite(oppDist[nr][nc]) &&
-          oppDist[nr][nc] > myOppDist
-        ) {
-          deeperEnemyCount += 1;
-        }
+  if (fb.total <= 121) {
+    for (let i = 0; i < fb.total; i++) {
+      if (fb.isValidEmpty(i) && (!excludeSet || !excludeSet.has(i))) {
+        out.push(i);
       }
     }
-    if (deeperEnemyCount > 0) {
-      // Count how many alternative low-distance bypass exits exist orthogonally from here
-      let bypassExits = 0;
-      for (const d of DIRS_4) {
-        const nr = coord.r + d.r;
-        const nc = coord.c + d.c;
-        if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
-          if (oppDist[nr][nc] < myOppDist && isValidPlacement(grid[nr][nc])) {
-            bypassExits += 1;
-          }
-        }
-      }
-      const funnelWeight = bypassExits <= 1 ? 48 : 22;
-      bonus += Math.min(4, deeperEnemyCount) * funnelWeight;
-    }
+    return out;
   }
 
-  // 2. Defensive Breakout: Does `coord` sit on the escape mouth of an endangered friendly group?
-  const mySelfDist = playerDist[coord.r][coord.c];
-  if (Number.isFinite(mySelfDist) && mySelfDist >= 3) {
-    let trappedAllies = 0;
-    for (let dr = -2; dr <= 2; dr++) {
-      for (let dc = -2; dc <= 2; dc++) {
-        if (dr === 0 && dc === 0) continue;
-        const nr = coord.r + dr;
-        const nc = coord.c + dc;
-        if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
-        if (
-          isActiveSoldier(grid[nr][nc], player) &&
-          Number.isFinite(playerDist[nr][nc]) &&
-          playerDist[nr][nc] > mySelfDist
-        ) {
-          trappedAllies += 1;
-        }
-      }
-    }
-    if (trappedAllies > 0) {
-      // Stepping out toward smaller distance saves trapped friendly soldiers
-      let escapesOutward = 0;
-      for (const d of DIRS_4) {
-        const nr = coord.r + d.r;
-        const nc = coord.c + d.c;
-        if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
-          if (playerDist[nr][nc] < mySelfDist && isValidPlacement(grid[nr][nc])) {
-            escapesOutward += 1;
-          }
-        }
-      }
-      if (escapesOutward >= 1) {
-        bonus += Math.min(4, trappedAllies) * (escapesOutward === 1 ? 44 : 20);
-      }
-    }
-  }
-
-  return bonus;
-}
-
-function enemyPressureScore(
-  grid: CellState[][],
-  coord: Coord,
-  opponent: Player,
-  aiReachable: boolean[][]
-): number {
-  const size = grid.length;
-  let score = 0;
-
-  for (let dr = -2; dr <= 2; dr++) {
-    for (let dc = -2; dc <= 2; dc++) {
-      if (dr === 0 && dc === 0) continue;
-      const nr = coord.r + dr;
-      const nc = coord.c + dc;
-      if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
-      if (!isActiveSoldier(grid[nr][nc], opponent)) continue;
-
-      const chebyshev = Math.max(Math.abs(dr), Math.abs(dc));
-      const manhattan = Math.abs(dr) + Math.abs(dc);
-      if (chebyshev === 1) {
-        score += manhattan === 2 ? 16 : 11;
-      } else if (chebyshev === 2) {
-        score += 5;
-      }
-    }
-  }
-
-  if (!aiReachable[coord.r][coord.c]) {
-    score += 8;
-  }
-
-  return score;
-}
-
-interface ScoredCandidate {
-  coord: Coord;
-  score: number;
-  immediateGain: number;
-  blockValue: number;
-  funnelScore: number;
-}
-
-function getCandidatePool(grid: CellState[][], radius = 2): Coord[] {
-  const validMoves = getValidMoves(grid);
-  if (validMoves.length === 0) return [];
-  if (validMoves.length <= 81) return validMoves;
-
-  const size = grid.length;
-  const candidates: Coord[] = [];
-  for (const coord of validMoves) {
-    let nearAny = false;
-    for (let dr = -radius; dr <= radius && !nearAny; dr++) {
-      for (let dc = -radius; dc <= radius && !nearAny; dc++) {
-        const nr = coord.r + dr;
-        const nc = coord.c + dc;
-        if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
-          if (grid[nr][nc].soldier !== null) nearAny = true;
-        }
-      }
-    }
-    if (nearAny) candidates.push(coord);
-  }
-  return candidates.length > 0 ? candidates : validMoves;
-}
-
-/**
- * Fast local focus pool around active anchor coordinates + fallback neighbors.
- */
-function buildLocalFocusPool(
-  grid: CellState[][],
-  anchors: Coord[],
-  radius: number,
-  extraCoords: Coord[] = []
-): Coord[] {
-  const size = grid.length;
-  const seen = new Set<number>();
-  const out: Coord[] = [];
-
-  const tryPush = (r: number, c: number) => {
-    if (r < 0 || r >= size || c < 0 || c >= size) return;
-    const key = r * size + c;
-    if (seen.has(key)) return;
-    if (!isValidPlacement(grid[r][c])) return;
-    seen.add(key);
-    out.push({ r, c });
-  };
-
-  for (const a of anchors) {
-    for (let dr = -radius; dr <= radius; dr++) {
-      for (let dc = -radius; dc <= radius; dc++) {
-        tryPush(a.r + dr, a.c + dc);
-      }
-    }
-  }
-  for (const e of extraCoords) {
-    tryPush(e.r, e.c);
-  }
-  return out;
-}
-
-function scoreCandidates(
-  grid: CellState[][],
-  player: Player,
-  jitter = 1.2,
-  customPool?: Coord[],
-  useFunnelAnalysis = true
-): ScoredCandidate[] {
-  const size = grid.length;
-  const opponent = opponentOf(player);
-  const evalPool = customPool ?? getCandidatePool(grid);
-  if (evalPool.length === 0) return [];
-
-  const friendlyComponents = buildFriendlyComponentMap(grid, player);
-  const playerReachable = findBorderReachable(grid, player);
-  const oppDist = useFunnelAnalysis ? buildBorderDistanceMap(grid, player) : null;
-  const selfDist = useFunnelAnalysis ? buildBorderDistanceMap(grid, opponent) : null;
-
-  const oppThreatMap = new Map<string, number>();
-  for (const coord of evalPool) {
-    if (count8Neighbors(grid, coord, opponent) >= 2) {
-      const cap = simulateCaptureCounts(grid, opponent, coord);
-      if (cap.capturedCount > 0 || cap.liberatedCount > 0) {
-        const threat =
-          cap.capturedCount * 1150 + cap.liberatedCount * 1020 + cap.lockedCount * 10;
-        oppThreatMap.set(`${coord.r},${coord.c}`, threat);
-      }
-    }
-  }
-
-  const scored: ScoredCandidate[] = [];
-
-  for (const coord of evalPool) {
-    let score = 0;
-    let immediateGain = 0;
-    const friendly8 = count8Neighbors(grid, coord, player);
-    const friendly4 = count4Neighbors(grid, coord, player);
-    const friendlyDiag = countDiagNeighbors(grid, coord, player);
-    const opp8 = count8Neighbors(grid, coord, opponent);
-
-    // Priority 1: Immediate capture
-    if (friendly8 >= 2) {
-      const capture = simulateCaptureCounts(grid, player, coord);
-      if (capture.capturedCount > 0 || capture.liberatedCount > 0) {
-        immediateGain = capture.capturedCount + capture.liberatedCount;
-        score +=
-          capture.capturedCount * 1350 +
-          capture.liberatedCount * 1200 +
-          capture.lockedCount * 12;
-      }
-    }
-
-    // Priority 2: Block opponent's immediate capture threat
-    const blockValue = oppThreatMap.get(`${coord.r},${coord.c}`) ?? 0;
-    score += blockValue;
-
-    // Suicide / trap avoidance
-    score -= evaluateTrapPenalty(grid, coord, player, opponent);
-
-    // 1-move counter-capture vulnerability check
-    if (opp8 >= 2 && score < 850) {
-      const afterGrid = cloneGrid(grid);
-      afterGrid[coord.r][coord.c].soldier = player;
-      for (const d of DIRS_8) {
-        const er = coord.r + d.r;
-        const ec = coord.c + d.c;
-        if (er < 0 || er >= size || ec < 0 || ec >= size) continue;
-        const eCell = afterGrid[er][ec];
-        if (!isValidPlacement(eCell)) continue;
-        if (count8Neighbors(afterGrid, { r: er, c: ec }, opponent) >= 2) {
-          const oppCap = simulateCaptureCounts(afterGrid, opponent, { r: er, c: ec });
-          if (oppCap.capturedCount > 0) {
-            score -= oppCap.capturedCount * 380;
+  for (let r = 0; r < s; r++) {
+    for (let c = 0; c < s; c++) {
+      const idx = r * s + c;
+      if (!fb.isValidEmpty(idx) || (excludeSet && excludeSet.has(idx))) continue;
+      let near = false;
+      const rMin = Math.max(0, r - radius);
+      const rMax = Math.min(s - 1, r + radius);
+      const cMin = Math.max(0, c - radius);
+      const cMax = Math.min(s - 1, c + radius);
+      for (let nr = rMin; nr <= rMax && !near; nr++) {
+        const off = nr * s;
+        for (let nc = cMin; nc <= cMax; nc++) {
+          if (fb.soldier[off + nc] >= 1 && fb.soldier[off + nc] <= 6) {
+            near = true;
             break;
           }
         }
       }
+      if (near) out.push(idx);
+    }
+  }
+
+  if (out.length === 0) {
+    for (let i = 0; i < fb.total; i++) {
+      if (fb.isValidEmpty(i) && (!excludeSet || !excludeSet.has(i))) {
+        out.push(i);
+      }
+    }
+  }
+  return out;
+}
+
+function gatherLocalIndices(
+  fb: FastBoard,
+  anchorIndices: number[],
+  radius: number,
+  extraIndices: number[] = [],
+  excludeSet?: Set<number>
+): number[] {
+  const s = fb.size;
+  const seen = new Set<number>();
+  const out: number[] = [];
+
+  const tryAdd = (r: number, c: number) => {
+    if (r < 0 || r >= s || c < 0 || c >= s) return;
+    const i = r * s + c;
+    if (seen.has(i) || !fb.isValidEmpty(i) || (excludeSet && excludeSet.has(i))) return;
+    seen.add(i);
+    out.push(i);
+  };
+
+  for (const a of anchorIndices) {
+    const ar = (a / s) | 0;
+    const ac = a % s;
+    for (let dr = -radius; dr <= radius; dr++) {
+      for (let dc = -radius; dc <= radius; dc++) {
+        tryAdd(ar + dr, ac + dc);
+      }
+    }
+  }
+
+  for (const e of extraIndices) {
+    if (!seen.has(e) && fb.isValidEmpty(e) && (!excludeSet || !excludeSet.has(e))) {
+      seen.add(e);
+      out.push(e);
+    }
+  }
+
+  return out;
+}
+
+interface FastScoredMove {
+  idx: number;
+  score: number;
+  capGain: number;
+  blockValue: number;
+  isForcing: boolean;
+}
+
+/**
+ * Easy AI: prioritizes valid intersections adjacent (8-way) to existing soldiers near the center.
+ */
+function pickEasyMove(state: GameState, player: Player, excludeSet?: Set<number>): Coord | null {
+  const validMoves = getValidMoves(state.grid).filter(
+    (c) => !excludeSet || !excludeSet.has(c.r * state.size + c.c)
+  );
+  if (validMoves.length === 0) return null;
+
+  const size = state.size;
+  const hasSoldiers = validMoves.length < size * size;
+  if (!hasSoldiers) {
+    const mid = Math.floor(size / 2);
+    return { r: mid, c: mid };
+  }
+
+  const adjacent: { coord: Coord; score: number }[] = [];
+  for (const coord of validMoves) {
+    let near = 0;
+    for (const d of DIRS_8) {
+      const nr = coord.r + d.r;
+      const nc = coord.c + d.c;
+      if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
+        if (isActiveSoldier(state.grid[nr][nc])) {
+          near += state.grid[nr][nc].soldier === player ? 1.2 : 1;
+        }
+      }
+    }
+    if (near > 0) {
+      adjacent.push({
+        coord,
+        score:
+          centerProximity(coord.r, coord.c, size) * 10 +
+          Math.min(near, 3) * 2 +
+          Math.random() * 2.5,
+      });
+    }
+  }
+
+  if (adjacent.length > 0) {
+    adjacent.sort((a, b) => b.score - a.score);
+    const pool = Math.min(3, adjacent.length);
+    return adjacent[Math.floor(Math.random() * pool)].coord;
+  }
+
+  validMoves.sort(
+    (a, b) => centerProximity(b.r, b.c, size) - centerProximity(a.r, a.c, size)
+  );
+  return validMoves[0];
+}
+
+function rankMovesFast(
+  fb: FastBoard,
+  playerId: number,
+  options: {
+    pool?: number[];
+    useDeepFeatures?: boolean;
+    jitter?: number;
+    stormWarningRing?: number;
+    nearFriendlyChargeRadius?: number;
+    availableCharges?: number;
+  } = {}
+): FastScoredMove[] {
+  const s = fb.size;
+  const pool = options.pool ?? gatherCandidateIndices(fb, 2);
+  if (pool.length === 0) return [];
+
+  const enemyIds = fb.factionIds.filter((id) => id !== playerId);
+  const useDeep = options.useDeepFeatures ?? true;
+  const jitter = options.jitter ?? 0;
+
+  const compMap = useDeep ? buildFastComponentMap(fb, playerId) : null;
+  const oppDist = useDeep
+    ? buildFastBorderDistance(fb, (i) => fb.isActive(i, playerId))
+    : null;
+  const selfDist = useDeep
+    ? buildFastBorderDistance(
+        fb,
+        (i) => fb.isAnyActive(i) && fb.soldier[i] !== playerId
+      )
+    : null;
+
+  // Map enemy 1-move capture threats across ALL enemy factions
+  const threatScoreMap = new Int32Array(fb.total);
+  for (const idx of pool) {
+    for (const eid of enemyIds) {
+      if (fb.count8Active(idx, eid) >= 2) {
+        const cap = fb.simulateMove(eid, idx);
+        const gain = cap.captured * 1900 + cap.liberated * 1650 + cap.locked * 14;
+        if (gain > threatScoreMap[idx]) {
+          threatScoreMap[idx] = gain;
+        }
+      }
+    }
+  }
+
+  const results: FastScoredMove[] = [];
+
+  for (const idx of pool) {
+    const r = (idx / s) | 0;
+    const c = idx % s;
+    let score = 0;
+    let capGain = 0;
+    let isForcing = false;
+
+    const friendly8 = fb.count8Active(idx, playerId);
+    const friendly4 = fb.count4Active(idx, playerId);
+
+    // 1. Immediate Capture
+    if (friendly8 >= 2) {
+      const cap = fb.simulateMove(playerId, idx);
+      if (cap.captured > 0 || cap.liberated > 0) {
+        capGain = cap.captured + cap.liberated;
+        score += cap.captured * 2200 + cap.liberated * 1950 + cap.locked * 18;
+        isForcing = true;
+      }
     }
 
-    // Priority 3: Build diagonal encirclement mesh & penalize wasteful orthogonal blobs
-    if (friendlyDiag >= 1 && opp8 >= 1) {
-      score += 24 + Math.min(friendlyDiag, 2) * 8;
+    // 2. Urgent Block against Enemy Capture
+    const blockValue = threatScoreMap[idx];
+    if (blockValue > 0) {
+      score += blockValue;
+      isForcing = true;
+    }
+
+    // 3. Direct trap avoidance: don't step into a square surrounded by 3-4 adjacent enemy soldiers
+    let maxSingleEnemy4 = 0;
+    let anyEnemy8 = 0;
+    for (const eid of enemyIds) {
+      const e4 = fb.count4Active(idx, eid);
+      if (e4 > maxSingleEnemy4) maxSingleEnemy4 = e4;
+      anyEnemy8 += fb.count8Active(idx, eid);
+    }
+    if (maxSingleEnemy4 >= 4 && capGain === 0) {
+      score -= 1100;
+    } else if (maxSingleEnemy4 === 3 && capGain === 0 && blockValue === 0) {
+      score -= 420;
+    }
+
+    // 4. Bridging distinct friendly components + Diagonal Mesh Wall Geometry
+    if (compMap) {
+      const seenComp = new Set<number>();
+      for (const d of DIRS_8) {
+        const nr = r + d.r;
+        const nc = c + d.c;
+        if (nr >= 0 && nr < s && nc >= 0 && nc < s) {
+          const cid = compMap[nr * s + nc];
+          if (cid > 0) seenComp.add(cid);
+        }
+      }
+      if (seenComp.size >= 2) {
+        score += (seenComp.size - 1) * 58;
+      }
+    }
+
+    let friendlyDiag = 0;
+    for (const d of DIRS_DIAG) {
+      const nr = r + d.r;
+      const nc = c + d.c;
+      if (nr >= 0 && nr < s && nc >= 0 && nc < s && fb.isActive(nr * s + nc, playerId)) {
+        friendlyDiag += 1;
+      }
+    }
+
+    if (friendlyDiag >= 1 && anyEnemy8 >= 1) {
+      score += 36 + Math.min(friendlyDiag, 2) * 14;
     } else if (friendly8 === 1) {
-      score += 20;
+      score += 22;
     } else if (friendly8 === 2) {
-      score += 24;
+      score += 28;
     } else if (friendly8 >= 3) {
       score += 10;
     }
 
-    if (friendly4 >= 2 && immediateGain === 0 && blockValue === 0) {
-      score -= 16 * (friendly4 - 1);
+    // Penalize heavy clumping when neither capturing nor blocking
+    if (friendly4 >= 2 && capGain === 0 && blockValue === 0) {
+      score -= 22 * (friendly4 - 1);
     }
 
-    const bridged = countBridgedFriendlyComponents(grid, coord, friendlyComponents);
-    if (bridged >= 2) {
-      score += (bridged - 1) * 42;
+    // 5. Knight's Jump Pincer & Diagonal Wall Cut Pressure against active enemies
+    let knightCutBonus = 0;
+    for (const k of KNIGHT_MOVES) {
+      const kr = r + k.r;
+      const kc = c + k.c;
+      if (kr >= 0 && kr < s && kc >= 0 && kc < s) {
+        const kIdx = kr * s + kc;
+        if (fb.isActive(kIdx, playerId)) {
+          // Knight leap pairs very strongly near enemy sectors
+          if (anyEnemy8 > 0) knightCutBonus += 14;
+        } else if (fb.isAnyActive(kIdx)) {
+          knightCutBonus += 9;
+        }
+      }
     }
+    score += Math.min(44, knightCutBonus);
 
-    let funnelScore = 0;
+    // 6. Funnel Choke (Offense) & Breakout Escape (Defense) via Border Distance
     if (oppDist && selfDist) {
-      funnelScore = evaluateFunnelTactics(grid, coord, player, opponent, oppDist, selfDist);
-      score += funnelScore;
+      const oDist = oppDist[idx];
+      if (oDist < 900 && oDist >= 3) {
+        let deeperEnemies = 0;
+        let lowEscapeExits = 0;
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            const nr = r + dr;
+            const nc = c + dc;
+            if (nr < 0 || nr >= s || nc < 0 || nc >= s) continue;
+            const ni = nr * s + nc;
+            if (fb.isAnyActive(ni) && fb.soldier[ni] !== playerId && oppDist[ni] > oDist && oppDist[ni] < 900) {
+              deeperEnemies += 1;
+            }
+          }
+        }
+        if (deeperEnemies > 0) {
+          for (const d of DIRS_4) {
+            const nr = r + d.r;
+            const nc = c + d.c;
+            if (nr >= 0 && nr < s && nc >= 0 && nc < s) {
+              const ni = nr * s + nc;
+              if (fb.isValidEmpty(ni) && oppDist[ni] < oDist) lowEscapeExits += 1;
+            }
+          }
+          score += Math.min(4, deeperEnemies) * (lowEscapeExits <= 1 ? 75 : 32);
+          if (lowEscapeExits <= 1) isForcing = true;
+        }
+      }
+
+      const sDist = selfDist[idx];
+      if (sDist < 900 && sDist >= 3) {
+        let trappedAllies = 0;
+        let escapeGates = 0;
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            const nr = r + dr;
+            const nc = c + dc;
+            if (nr < 0 || nr >= s || nc < 0 || nc >= s) continue;
+            const ni = nr * s + nc;
+            if (fb.isActive(ni, playerId) && selfDist[ni] > sDist && selfDist[ni] < 900) {
+              trappedAllies += 1;
+            }
+          }
+        }
+        if (trappedAllies > 0) {
+          for (const d of DIRS_4) {
+            const nr = r + d.r;
+            const nc = c + d.c;
+            if (nr >= 0 && nr < s && nc >= 0 && nc < s) {
+              const ni = nr * s + nc;
+              if (fb.isValidEmpty(ni) && selfDist[ni] < sDist) escapeGates += 1;
+            }
+          }
+          if (escapeGates >= 1) {
+            score += Math.min(4, trappedAllies) * (escapeGates === 1 ? 82 : 34);
+            if (escapeGates === 1) isForcing = true;
+          }
+        }
+      }
     }
 
-    score += enemyPressureScore(grid, coord, opponent, playerReachable);
-    score += centerProximity(coord, size) * 14;
+    // 7. Storm Warning Ring avoidance (Battle Royale)
+    if (options.stormWarningRing !== undefined && options.stormWarningRing >= 0) {
+      const wr = options.stormWarningRing;
+      if ((r <= wr || r >= s - 1 - wr || c <= wr || c >= s - 1 - wr) && capGain === 0) {
+        score -= 220;
+      }
+    }
+
+    // 8. Real-Time Charge Conservation (penalize 2-charge far drops unless huge tactical swing)
+    if (
+      options.availableCharges !== undefined &&
+      options.nearFriendlyChargeRadius !== undefined &&
+      fb.activeCounts[playerId] > 0 &&
+      friendly8 === 0
+    ) {
+      let withinRadius = false;
+      const rad = options.nearFriendlyChargeRadius;
+      const rMin = Math.max(0, r - rad);
+      const rMax = Math.min(s - 1, r + rad);
+      const cMin = Math.max(0, c - rad);
+      const cMax = Math.min(s - 1, c + rad);
+      for (let nr = rMin; nr <= rMax && !withinRadius; nr++) {
+        for (let nc = cMin; nc <= cMax; nc++) {
+          if (fb.isActive(nr * s + nc, playerId)) {
+            withinRadius = true;
+            break;
+          }
+        }
+      }
+      if (!withinRadius) {
+        if (options.availableCharges < 2) continue;
+        if (capGain === 0 && blockValue === 0) score -= 140;
+      }
+    }
+
+    // 9. Local enemy encirclement & center bias
+    let combatTouch = 0;
+    for (let dr = -2; dr <= 2; dr++) {
+      for (let dc = -2; dc <= 2; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr < 0 || nr >= s || nc < 0 || nc >= s) continue;
+        const ni = nr * s + nc;
+        if (fb.isAnyActive(ni) && fb.soldier[ni] !== playerId) {
+          const cheb = Math.max(Math.abs(dr), Math.abs(dc));
+          const man = Math.abs(dr) + Math.abs(dc);
+          combatTouch += cheb === 1 ? (man === 2 ? 18 : 11) : 5;
+        }
+      }
+    }
+    score += combatTouch;
+    score += centerProximity(r, c, s) * 16;
     if (jitter > 0) score += Math.random() * jitter;
 
-    scored.push({ coord, score, immediateGain, blockValue, funnelScore });
+    results.push({ idx, score, capGain, blockValue, isForcing });
   }
 
-  scored.sort((a, b) => b.score - a.score);
-  return scored;
+  results.sort((a, b) => b.score - a.score);
+  return results;
 }
 
 /**
- * Counts 1-move capture threats `player` has on `grid`, plus max points threatened & cells.
+ * Counts 1-move threats and tight 1-liberty / 2-liberty clusters around `focusPool`.
  */
-function scanImmediateThreats(
-  grid: CellState[][],
-  player: Player,
-  focusPool?: Coord[]
-): { threatCount: number; maxGain: number; threatCells: Coord[] } {
-  const pool = focusPool ?? getCandidatePool(grid);
-  let threatCount = 0;
-  let maxGain = 0;
-  const threatCells: Coord[] = [];
+function scanFastThreatsAndLiberties(
+  fb: FastBoard,
+  focusPool: number[],
+  aiId: number,
+  oppId: number
+): {
+  aiThreatCount: number;
+  aiMaxCap: number;
+  oppThreatCount: number;
+  oppMaxCap: number;
+  libertyEdge: number;
+} {
+  let aiThreatCount = 0;
+  let aiMaxCap = 0;
+  let oppThreatCount = 0;
+  let oppMaxCap = 0;
 
-  for (const c of pool) {
-    if (!isValidPlacement(grid[c.r][c.c])) continue;
-    if (count8Neighbors(grid, c, player) < 2) continue;
-    const sim = simulateCaptureCounts(grid, player, c);
-    const gain = sim.capturedCount + sim.liberatedCount;
-    if (gain > 0) {
-      threatCount += 1;
-      threatCells.push(c);
-      if (gain > maxGain) maxGain = gain;
-    }
-  }
-  return { threatCount, maxGain, threatCells };
-}
-
-/**
- * Tactical AI:
- * 1. Immediately completes a capture if available.
- * 2. Blocks any move where the opponent could complete a capture on their next turn.
- * 3. Extends 8-way friendly chains while avoiding traps.
- */
-function pickTacticalMove(state: GameState): Coord | null {
-  if (!hasAnySoldier(state.grid)) {
-    const mid = Math.floor(state.size / 2);
-    return { r: mid, c: mid };
-  }
-
-  const ranked = scoreCandidates(state.grid, state.activePlayer, 1.2, undefined, false);
-  if (ranked.length === 0) return null;
-
-  if (state.consecutivePasses >= 1 && ranked[0].score < -100) {
-    return null;
-  }
-  return ranked[0].coord;
-}
-
-/**
- * Selects top diverse strategic candidates (preserving top threats, breakouts, and chokes).
- */
-function buildDiverseBeam(ranked: ScoredCandidate[], baseWidth: number): ScoredCandidate[] {
-  if (ranked.length <= baseWidth) return ranked;
-  const picked = ranked.slice(0, baseWidth);
-  const seen = new Set(picked.map((p) => `${p.coord.r},${p.coord.c}`));
-
-  // Ensure highest funnel choke/breakout and highest block candidates aren't missed
-  const funnelExtras = ranked
-    .filter((c) => c.funnelScore >= 40 && !seen.has(`${c.coord.r},${c.coord.c}`))
-    .sort((a, b) => b.funnelScore - a.funnelScore)
-    .slice(0, 3);
-  const blockExtras = ranked
-    .filter((c) => c.blockValue > 0 && !seen.has(`${c.coord.r},${c.coord.c}`))
-    .sort((a, b) => b.blockValue - a.blockValue)
-    .slice(0, 2);
-
-  for (const extra of [...blockExtras, ...funnelExtras]) {
-    const k = `${extra.coord.r},${extra.coord.c}`;
-    if (!seen.has(k)) {
-      seen.add(k);
-      picked.push(extra);
-    }
-  }
-
-  return picked;
-}
-
-/**
- * Advanced AI (Major):
- * Extends heuristic scoring with local 2-move fork creation, counter-capture defense,
- * and funnel/choke evaluation across a wide candidate beam.
- */
-function pickAdvancedMove(state: GameState): Coord | null {
-  if (!hasAnySoldier(state.grid)) {
-    const mid = Math.floor(state.size / 2);
-    return { r: mid, c: mid };
-  }
-
-  const aiPlayer = state.activePlayer;
-  const opponent = opponentOf(aiPlayer);
-  const ranked = scoreCandidates(state.grid, aiPlayer, 0.15, undefined, true);
-  if (ranked.length === 0) return null;
-
-  const rootOppThreats = scanImmediateThreats(state.grid, opponent);
-  const rootAiThreats = scanImmediateThreats(state.grid, aiPlayer);
-  const baseThreatCoords = [...rootOppThreats.threatCells, ...rootAiThreats.threatCells];
-
-  const candidates = buildDiverseBeam(ranked, state.size >= 25 ? 16 : 20);
-  let bestCoord = candidates[0].coord;
-  let bestScore = -Infinity;
-
-  for (const cand of candidates) {
-    const simGrid = cloneGrid(state.grid);
-    simGrid[cand.coord.r][cand.coord.c].soldier = aiPlayer;
-    const { capture } = resolveCaptures(simGrid, aiPlayer, [], state.moveCount + 1, 0);
-
-    let advScore = cand.score;
-    const localPool = buildLocalFocusPool(simGrid, [cand.coord], 5, baseThreatCoords);
-
-    // 1. Check opponent's strongest immediate reply
-    const oppThreats = scanImmediateThreats(simGrid, opponent, localPool);
-    if (oppThreats.maxGain > 0) {
-      advScore -= oppThreats.maxGain * 1050;
-      if (oppThreats.threatCount >= 2) {
-        advScore -= 420;
+  for (const idx of focusPool) {
+    if (!fb.isValidEmpty(idx)) continue;
+    if (fb.count8Active(idx, aiId) >= 2) {
+      const sim = fb.simulateMove(aiId, idx);
+      const gain = sim.captured + sim.liberated;
+      if (gain > 0) {
+        aiThreatCount += 1;
+        if (gain > aiMaxCap) aiMaxCap = gain;
       }
     }
-
-    // 2. Check if this move creates a 2-move fork / double threat for AI
-    const aiThreats = scanImmediateThreats(simGrid, aiPlayer, localPool);
-    if (aiThreats.threatCount >= 2) {
-      advScore += 680 + aiThreats.maxGain * 260;
-    } else if (aiThreats.threatCount === 1) {
-      advScore += 140 + aiThreats.maxGain * 55;
-    }
-
-    // 3. Liberty choking pressure around adjacent enemy soldiers
-    let chokeBonus = 0;
-    for (const d of DIRS_8) {
-      const nr = cand.coord.r + d.r;
-      const nc = cand.coord.c + d.c;
-      if (nr < 0 || nr >= state.size || nc < 0 || nc >= state.size) continue;
-      if (!isActiveSoldier(simGrid[nr][nc], opponent)) continue;
-      let liberties = 0;
-      for (const d4 of DIRS_4) {
-        const lr = nr + d4.r;
-        const lc = nc + d4.c;
-        if (lr >= 0 && lr < state.size && lc >= 0 && lc < state.size) {
-          if (isValidPlacement(simGrid[lr][lc])) liberties += 1;
-        }
+    if (fb.count8Active(idx, oppId) >= 2) {
+      const sim = fb.simulateMove(oppId, idx);
+      const gain = sim.captured + sim.liberated;
+      if (gain > 0) {
+        oppThreatCount += 1;
+        if (gain > oppMaxCap) oppMaxCap = gain;
       }
-      if (liberties <= 1) chokeBonus += 120;
-      else if (liberties === 2) chokeBonus += 50;
-    }
-
-    advScore += chokeBonus + capture.lockedCount * 8;
-
-    if (advScore > bestScore) {
-      bestScore = advScore;
-      bestCoord = cand.coord;
     }
   }
 
-  if (state.consecutivePasses >= 1 && bestScore < -100) {
-    return null;
+  const s = fb.size;
+  let libertyEdge = 0;
+  for (let i = 0; i < fb.total; i++) {
+    const sv = fb.soldier[i];
+    if (sv === 0 || sv >= 16 || fb.capturedBy[i] !== 0) continue;
+    const r = (i / s) | 0;
+    const c = i % s;
+    let libs = 0;
+    if (r > 0 && fb.isValidEmpty(i - s)) libs += 1;
+    if (r + 1 < s && fb.isValidEmpty(i + s)) libs += 1;
+    if (c > 0 && fb.isValidEmpty(i - 1)) libs += 1;
+    if (c + 1 < s && fb.isValidEmpty(i + 1)) libs += 1;
+
+    if (sv === aiId) {
+      if (libs === 1) libertyEdge -= 125;
+      else if (libs === 2) libertyEdge -= 32;
+    } else {
+      if (libs === 1) libertyEdge += 130;
+      else if (libs === 2) libertyEdge += 34;
+    }
   }
 
-  return bestCoord;
+  return { aiThreatCount, aiMaxCap, oppThreatCount, oppMaxCap, libertyEdge };
 }
 
 /**
- * Counts how many active friendly soldiers sit dangerously tight (<= 1 or <= 2 empty 4-neighbors).
+ * Evaluates a `FastBoard` leaf from the perspective of `sideToMove` vs `otherId`.
  */
-function computeTacticalLibertyBalance(
-  grid: CellState[][],
-  aiPlayer: Player,
-  opponent: Player
+function evaluateFastLeaf(
+  fb: FastBoard,
+  sideToMove: number,
+  otherId: number,
+  focusPool: number[]
 ): number {
-  const size = grid.length;
-  let balance = 0;
+  const scoreDiff = fb.scores[sideToMove] - fb.scores[otherId];
+  const activeDiff = fb.activeCounts[sideToMove] - fb.activeCounts[otherId];
 
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      const cell = grid[r][c];
-      if (cell.soldier === null || cell.capturedBy !== null) continue;
-      let liberties = 0;
-      for (const d of DIRS_4) {
-        const nr = r + d.r;
-        const nc = c + d.c;
-        if (nr >= 0 && nr < size && nc >= 0 && nc < size && isValidPlacement(grid[nr][nc])) {
-          liberties += 1;
-        }
-      }
-      if (cell.soldier === opponent) {
-        if (liberties === 1) balance += 75;
-        else if (liberties === 2) balance += 22;
-      } else if (cell.soldier === aiPlayer) {
-        if (liberties === 1) balance -= 70;
-        else if (liberties === 2) balance -= 18;
-      }
-    }
-  }
+  const {
+    aiThreatCount,
+    aiMaxCap,
+    oppThreatCount,
+    oppMaxCap,
+    libertyEdge,
+  } = scanFastThreatsAndLiberties(fb, focusPool, sideToMove, otherId);
 
-  return balance;
-}
-
-/**
- * Evaluates a leaf board position after (AI move -> Opponent reply), incorporating
- * fast localized 3rd-ply capture quiescence & liberty balance.
- */
-function evaluateLeafBoardFast(
-  grid: CellState[][],
-  aiPlayer: Player,
-  opponent: Player,
-  focusPool: Coord[]
-): number {
-  const { scores, activeCounts } = computeCounts(grid);
-  const scoreDiff = scores[aiPlayer] - scores[opponent];
-  const activeDiff = activeCounts[aiPlayer] - activeCounts[opponent];
-
-  const aiThreats = scanImmediateThreats(grid, aiPlayer, focusPool);
-  const oppThreats = scanImmediateThreats(grid, opponent, focusPool);
-
-  // At leaf it is AI's turn: AI can immediately capture its strongest 1-move threat,
-  // unless Opponent holds >= 2 simultaneous forks or higher counter-threat!
-  const aiCashIn = aiThreats.maxGain * 620 + (aiThreats.threatCount >= 2 ? 360 : 0);
-  const oppForkRisk =
-    oppThreats.maxGain * (oppThreats.threatCount >= 2 ? 680 : 210);
-  const libertyBalance = computeTacticalLibertyBalance(grid, aiPlayer, opponent);
+  // Side to move gets immediate cash-in advantage on 1-move threats, penalized heavily for opponent double forks
+  const nextCapBonus = aiMaxCap * 820 + (aiThreatCount >= 2 ? 620 : 0);
+  const oppForkPenalty = oppMaxCap * (oppThreatCount >= 2 ? 960 : 280);
 
   return (
-    scoreDiff * 1600 +
-    activeDiff * 65 +
-    aiCashIn -
-    oppForkRisk +
-    libertyBalance
+    scoreDiff * 2400 +
+    activeDiff * 85 +
+    nextCapBonus -
+    oppForkPenalty +
+    libertyEdge
   );
 }
 
 /**
- * Insane AI (Warlord):
- * Deep, fast alpha-beta 2-ply lookahead with localized 3rd-ply tactical cash-in,
- * funnel choking, diagonal wall netting, and escape breakout selection.
+ * Deep iterative-deepening Alpha-Beta Negamax on `FastBoard` (2..4 plies + quiescence threat check).
  */
-function pickInsaneMove(state: GameState): Coord | null {
-  if (!hasAnySoldier(state.grid)) {
-    const mid = Math.floor(state.size / 2);
+function pickNegamaxBestMove(
+  state: GameState,
+  player: Player,
+  maxDepth: number,
+  timeBudgetMs: number,
+  excludeSet?: Set<number>,
+  extraOptions?: {
+    stormWarningRing?: number;
+    availableCharges?: number;
+  }
+): Coord | null {
+  const rootFb = FastBoard.fromGrid(state.grid, state.factions);
+  const aiId = PLAYER_TO_ID[player];
+  const size = rootFb.size;
+
+  if (!hasAnyActiveOnFastBoard(rootFb)) {
+    const mid = Math.floor(size / 2);
     return { r: mid, c: mid };
   }
 
   const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const timeBudgetMs = 190;
-  const aiPlayer = state.activePlayer;
-  const opponent = opponentOf(aiPlayer);
+  const rankedRoot = rankMovesFast(rootFb, aiId, {
+    useDeepFeatures: true,
+    jitter: 0.05,
+    stormWarningRing: extraOptions?.stormWarningRing,
+    nearFriendlyChargeRadius: state.mode === 'realtime' ? 3 : undefined,
+    availableCharges: extraOptions?.availableCharges,
+    pool: gatherCandidateIndices(rootFb, 2, excludeSet),
+  });
+  if (rankedRoot.length === 0) return null;
 
-  const rankedAI = scoreCandidates(state.grid, aiPlayer, 0.02, undefined, true);
-  if (rankedAI.length === 0) return null;
-
-  // Root tactical context shared across fast inner plies
-  const rootOppRanked = scoreCandidates(state.grid, opponent, 0, undefined, false);
-  const rootOppTopCoords = rootOppRanked.slice(0, 8).map((c) => c.coord);
-  const rootAiThreats = scanImmediateThreats(state.grid, aiPlayer);
-  const rootOppThreats = scanImmediateThreats(state.grid, opponent);
-  const globalHotspots = [
-    ...rootOppTopCoords,
-    ...rootAiThreats.threatCells,
-    ...rootOppThreats.threatCells,
-  ];
-
-  const aiCandidates = buildDiverseBeam(rankedAI, state.size >= 25 ? 11 : 14);
-  const oppBeamWidth = state.size >= 25 ? 6 : 7;
-
-  let bestCoord = aiCandidates[0].coord;
-  let bestMinimaxScore = -Infinity;
-
-  for (let i = 0; i < aiCandidates.length; i++) {
-    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (i >= 6 && nowMs - startMs > timeBudgetMs) break;
-
-    const cand = aiCandidates[i];
-    const gridAfterAI = cloneGrid(state.grid);
-    gridAfterAI[cand.coord.r][cand.coord.c].soldier = aiPlayer;
-    resolveCaptures(gridAfterAI, aiPlayer, [], state.moveCount + 1, 0);
-
-    // Focused candidate pool for Opponent's sharpest replies around action + hotspots
-    const oppFocusPool = buildLocalFocusPool(gridAfterAI, [cand.coord], 4, globalHotspots);
-    const rankedOpp = scoreCandidates(gridAfterAI, opponent, 0, oppFocusPool, false);
-
-    if (rankedOpp.length === 0) {
-      const terminalVal = evaluateLeafBoardFast(gridAfterAI, aiPlayer, opponent, oppFocusPool);
-      if (terminalVal > bestMinimaxScore) {
-        bestMinimaxScore = terminalVal;
-        bestCoord = cand.coord;
+  // Choose primary adversary for focused adversarial tree search (nearest active rival in N-player, or Red/Blue in 1v1)
+  let primaryOppId = rootFb.factionIds.find((id) => id !== aiId) ?? PLAYER_TO_ID[opponentOf(player)];
+  if (rootFb.factionIds.length > 2) {
+    let bestOppScore = -1;
+    for (const fid of rootFb.factionIds) {
+      if (fid === aiId) continue;
+      if (rootFb.activeCounts[fid] > 0 && rootFb.scores[fid] + rootFb.activeCounts[fid] > bestOppScore) {
+        bestOppScore = rootFb.scores[fid] + rootFb.activeCounts[fid];
+        primaryOppId = fid;
       }
-      continue;
-    }
-
-    let worstCaseForAI = Infinity;
-    const oppLimit = Math.min(oppBeamWidth, rankedOpp.length);
-
-    for (let j = 0; j < oppLimit; j++) {
-      const oppMove = rankedOpp[j];
-      const gridAfterOpp = cloneGrid(gridAfterAI);
-      gridAfterOpp[oppMove.coord.r][oppMove.coord.c].soldier = opponent;
-      resolveCaptures(gridAfterOpp, opponent, [], state.moveCount + 2, 0);
-
-      const leafFocusPool = buildLocalFocusPool(
-        gridAfterOpp,
-        [cand.coord, oppMove.coord],
-        4,
-        globalHotspots
-      );
-      const leafScore = evaluateLeafBoardFast(gridAfterOpp, aiPlayer, opponent, leafFocusPool);
-
-      if (leafScore < worstCaseForAI) {
-        worstCaseForAI = leafScore;
-      }
-      // Alpha-beta cutoff
-      if (worstCaseForAI <= bestMinimaxScore) {
-        break;
-      }
-    }
-
-    // Small strategic tie-breaker preserving funnel/wall heuristics
-    const finalScore = worstCaseForAI + cand.score * 0.04;
-    if (finalScore > bestMinimaxScore) {
-      bestMinimaxScore = finalScore;
-      bestCoord = cand.coord;
     }
   }
 
-  if (state.consecutivePasses >= 1 && bestMinimaxScore < -150) {
+  const rootBeamWidth = Math.min(size >= 25 ? 11 : 13, rankedRoot.length);
+  const rootCandidates = rankedRoot.slice(0, rootBeamWidth);
+
+  // Also ensure any top opponent immediate capture block or forcing move isn't dropped from beam
+  const seenRoot = new Set(rootCandidates.map((m) => m.idx));
+  for (const extra of rankedRoot) {
+    if (!seenRoot.has(extra.idx) && (extra.isForcing || extra.blockValue > 0)) {
+      rootCandidates.push(extra);
+      seenRoot.add(extra.idx);
+      if (rootCandidates.length >= rootBeamWidth + 3) break;
+    }
+  }
+
+  // Hotspots used to build local focus pools without whole-board scans inside recursion
+  const rootOppRanked = rankMovesFast(rootFb, primaryOppId, { useDeepFeatures: false });
+  const rootHotspots = [
+    ...rootCandidates.slice(0, 6).map((c) => c.idx),
+    ...rootOppRanked.slice(0, 6).map((c) => c.idx),
+  ];
+
+  // Pre-allocate scratch FastBoards per depth + forcing capture extension headroom
+  const stackCap = maxDepth + 4;
+  const fbStack: FastBoard[] = Array.from(
+    { length: stackCap },
+    () => new FastBoard(size, rootFb.factionIds)
+  );
+
+  let timedOut = false;
+  let globalBestIdx = rootCandidates[0].idx;
+  let globalBestScore = -Infinity;
+  let killerIdx = new Int32Array(stackCap).fill(-1);
+
+  const negamax = (
+    depth: number,
+    ply: number,
+    turnId: number,
+    otherId: number,
+    alpha: number,
+    beta: number,
+    anchors: number[]
+  ): number => {
+    if (ply > 0 && (ply & 1) === 0) {
+      const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startMs;
+      if (elapsed > timeBudgetMs) {
+        timedOut = true;
+        return alpha;
+      }
+    }
+
+    const fb = fbStack[ply];
+    const focusPool = gatherLocalIndices(fb, anchors, 4, rootHotspots);
+
+    if (depth <= 0 || ply >= stackCap - 1 || focusPool.length === 0) {
+      return evaluateFastLeaf(fb, turnId, otherId, focusPool);
+    }
+
+    const ranked = rankMovesFast(fb, turnId, {
+      pool: focusPool,
+      useDeepFeatures: depth >= 2,
+      jitter: 0,
+    });
+    if (ranked.length === 0) {
+      return evaluateFastLeaf(fb, turnId, otherId, focusPool);
+    }
+
+    // Prioritize killer heuristic at interior nodes
+    const kill = killerIdx[ply];
+    if (kill >= 0) {
+      const kPos = ranked.findIndex((m) => m.idx === kill);
+      if (kPos > 0) {
+        const [kItem] = ranked.splice(kPos, 1);
+        ranked.unshift(kItem);
+      }
+    }
+
+    const width =
+      depth >= 3
+        ? Math.min(8, ranked.length)
+        : depth === 2
+          ? Math.min(6, ranked.length)
+          : Math.min(5, ranked.length);
+
+    let bestVal = -Infinity;
+    const nextFb = fbStack[ply + 1];
+
+    for (let i = 0; i < width; i++) {
+      const m = ranked[i];
+      nextFb.copyFrom(fb);
+      nextFb.playMoveInPlace(turnId, m.idx);
+
+      const nextAnchors =
+        anchors.length >= 2 ? [anchors[anchors.length - 1], m.idx] : [...anchors, m.idx];
+
+      // Threat-space extension: extend 1 extra ply on major captures/blocks within stack headroom
+      const ext = depth === 1 && m.isForcing && ply < maxDepth ? 1 : 0;
+
+      const score = -negamax(
+        depth - 1 + ext,
+        ply + 1,
+        otherId,
+        turnId,
+        -beta,
+        -alpha,
+        nextAnchors
+      );
+
+      if (timedOut) return bestVal === -Infinity ? alpha : bestVal;
+
+      if (score > bestVal) {
+        bestVal = score;
+      }
+      if (score > alpha) {
+        alpha = score;
+        if (alpha >= beta) {
+          killerIdx[ply] = m.idx;
+          break;
+        }
+      }
+    }
+
+    return bestVal;
+  };
+
+  // Iterative Deepening from depth 2 up to maxDepth
+  for (let targetDepth = Math.min(2, maxDepth); targetDepth <= maxDepth; targetDepth++) {
+    killerIdx = new Int32Array(stackCap).fill(-1);
+    let iterBestIdx = rootCandidates[0].idx;
+    let iterBestScore = -Infinity;
+    let alpha = -Infinity;
+    const beta = Infinity;
+
+    for (let i = 0; i < rootCandidates.length; i++) {
+      const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startMs;
+      if (targetDepth > 2 && elapsed > timeBudgetMs) {
+        timedOut = true;
+        break;
+      }
+
+      const cand = rootCandidates[i];
+      const nextFb = fbStack[1];
+      nextFb.copyFrom(rootFb);
+      nextFb.playMoveInPlace(aiId, cand.idx);
+
+      const val = -negamax(
+        targetDepth - 1,
+        1,
+        primaryOppId,
+        aiId,
+        -beta,
+        -alpha,
+        [cand.idx]
+      );
+
+      if (timedOut) break;
+
+      const totalVal = val + cand.score * 0.03;
+      if (totalVal > iterBestScore) {
+        iterBestScore = totalVal;
+        iterBestIdx = cand.idx;
+      }
+      if (totalVal > alpha) {
+        alpha = totalVal;
+      }
+    }
+
+    if (!timedOut) {
+      globalBestIdx = iterBestIdx;
+      globalBestScore = iterBestScore;
+
+      // Reorder rootCandidates so PV move goes first on the next deeper iteration!
+      const pvPos = rootCandidates.findIndex((c) => c.idx === iterBestIdx);
+      if (pvPos > 0) {
+        const [pv] = rootCandidates.splice(pvPos, 1);
+        rootCandidates.unshift(pv);
+      }
+    } else {
+      break;
+    }
+  }
+
+  if (state.consecutivePasses >= 1 && globalBestScore < -400 && state.mode !== 'realtime') {
     return null;
   }
 
-  return bestCoord;
+  return {
+    r: (globalBestIdx / size) | 0,
+    c: globalBestIdx % size,
+  };
 }
 
-export function computeAIMove(state: GameState): Coord | null {
-  if (state.gameOver) return null;
-  if (state.mode === 'easy') {
-    return pickEasyMove(state);
+function getEffectiveDifficulty(state: GameState): AIDifficulty {
+  if (state.mode === 'royale' || state.mode === 'realtime') {
+    return state.aiDifficulty;
   }
-  if (state.mode === 'advanced') {
-    return pickAdvancedMove(state);
-  }
-  if (state.mode === 'insane') {
-    return pickInsaneMove(state);
-  }
-  return pickTacticalMove(state);
+  if (state.mode === 'pvp') return 'tactical';
+  return state.mode;
 }
+
+/**
+ * Computes an AI move for any mode (Easy, Tactical, Advanced, Insane, Battle Royale, Real-Time).
+ */
+export function computeAIMove(state: GameState, options: AIOptions = {}): Coord | null {
+  if (state.gameOver) return null;
+
+  const player = options.playerOverride ?? state.activePlayer;
+  const difficulty = getEffectiveDifficulty(state);
+  const size = state.size;
+
+  const excludeSet = options.excludeCoords
+    ? new Set(options.excludeCoords.map((c) => c.r * size + c.c))
+    : undefined;
+
+  if (options.pendingDrops && options.pendingDrops.length > 0) {
+    const s = excludeSet ?? new Set<number>();
+    for (const d of options.pendingDrops) {
+      s.add(d.coord.r * size + d.coord.c);
+    }
+    return computeAIMoveWithDrops(state, player, difficulty, s, options);
+  }
+
+  if (difficulty === 'easy') {
+    return pickEasyMove(state, player, excludeSet);
+  }
+
+  if (difficulty === 'tactical') {
+    const fb = FastBoard.fromGrid(state.grid, state.factions);
+    const aiId = PLAYER_TO_ID[player];
+    if (!hasAnyActiveOnFastBoard(fb)) {
+      const mid = Math.floor(size / 2);
+      return { r: mid, c: mid };
+    }
+    const ranked = rankMovesFast(fb, aiId, {
+      pool: gatherCandidateIndices(fb, 2, excludeSet),
+      useDeepFeatures: false,
+      jitter: 1.4,
+    });
+    if (ranked.length === 0) return null;
+    if (state.consecutivePasses >= 1 && ranked[0].score < -100) return null;
+    return { r: (ranked[0].idx / size) | 0, c: ranked[0].idx % size };
+  }
+
+  const stormStatus =
+    state.mode === 'royale'
+      ? getRoyaleStormStatus(size, state.factions.length, state.moveCount, state.stormRing)
+      : null;
+  const stormWarningRing =
+    stormStatus?.warningActive ? state.stormRing : undefined;
+
+  if (difficulty === 'advanced') {
+    // Depth 3 fast negamax (or depth 2 in multi-bot fast modes)
+    const maxDepth = state.factions.length > 2 ? 2 : 3;
+    const budget = state.factions.length > 2 ? 55 : 95;
+    return pickNegamaxBestMove(state, player, maxDepth, budget, excludeSet, {
+      stormWarningRing,
+      availableCharges: options.availableCharges,
+    });
+  }
+
+  // Insane (Warlord): 4-ply deep Negamax + Threat-Space capture extensions
+  const maxDepth = state.factions.length > 2 ? 3 : 4;
+  const budget = state.factions.length > 2 ? 85 : 155;
+  return pickNegamaxBestMove(state, player, maxDepth, budget, excludeSet, {
+    stormWarningRing,
+    availableCharges: options.availableCharges,
+  });
+}
+
+function computeAIMoveWithDrops(
+  state: GameState,
+  player: Player,
+  difficulty: AIDifficulty,
+  excludeSet: Set<number>,
+  options: AIOptions
+): Coord | null {
+  // Clone grid and project pendingDrops as active threats so AI reacts proactively to incoming enemy drops
+  const projectedGrid: CellState[][] = state.grid.map((row) =>
+    row.map((cell) => ({ ...cell }))
+  );
+  for (const drop of options.pendingDrops ?? []) {
+    if (drop.player !== player && isValidPlacement(projectedGrid[drop.coord.r][drop.coord.c])) {
+      projectedGrid[drop.coord.r][drop.coord.c].soldier = drop.player;
+    }
+  }
+  const projectedState: GameState = {
+    ...state,
+    grid: projectedGrid,
+  };
+
+  if (difficulty === 'easy') {
+    return pickEasyMove(projectedState, player, excludeSet);
+  }
+
+  const maxDepth = difficulty === 'insane' ? 3 : 2;
+  const budget = difficulty === 'insane' ? 50 : 30;
+  return pickNegamaxBestMove(projectedState, player, maxDepth, budget, excludeSet, {
+    availableCharges: options.availableCharges,
+  });
+}
+
+export { ID_TO_PLAYER };
