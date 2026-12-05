@@ -962,7 +962,8 @@ export function draw3DCommandTableSlab(
   const br = projectPoint(x1, y1, width, height, '3d', tilt);
   const bl = projectPoint(x0, y1, width, height, '3d', tilt);
 
-  const slabDepth = Math.max(13, Math.min(24, Math.min(width, height) * 0.034));
+  const slabDepth = Math.max(16, Math.min(28, Math.min(width, height) * 0.04));
+  const corners = [tl, tr, br, bl];
 
   ctx.save();
 
@@ -976,50 +977,24 @@ export function draw3DCommandTableSlab(
   ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
   ctx.fill();
 
-  // Render any front-facing extruded 3D bevel sides (clockwise edges where Q.x < P.x)
-  const corners = [tl, tr, br, bl];
+  // Subtle upward-radiating glow from back glass side panels (behind the board)
+  const beamHeight = Math.max(24, slabDepth * 1.65);
   for (let i = 0; i < 4; i++) {
     const a = corners[i];
     const b = corners[(i + 1) % 4];
-    if (b.x >= a.x) continue;
-
-    const isSideBevel = i === 1 || i === 3;
-    const sideGrad = ctx.createLinearGradient(0, Math.min(a.y, b.y), 0, Math.max(a.y, b.y) + slabDepth);
-    if (isSideBevel) {
-      sideGrad.addColorStop(0, '#13314d');
-      sideGrad.addColorStop(0.35, '#0c1b2e');
-      sideGrad.addColorStop(1, '#040811');
-    } else {
-      sideGrad.addColorStop(0, '#1e4266');
-      sideGrad.addColorStop(0.28, '#10233b');
-      sideGrad.addColorStop(0.68, '#091322');
-      sideGrad.addColorStop(1, '#04070e');
-    }
-
+    if (b.x < a.x) continue; // front-facing panels render after deck
+    const beamGrad = ctx.createLinearGradient(0, Math.min(a.y, b.y) - beamHeight, 0, Math.max(a.y, b.y));
+    beamGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+    beamGrad.addColorStop(0.55, 'rgba(56, 189, 248, 0.09)');
+    beamGrad.addColorStop(1, 'rgba(125, 211, 252, 0.24)');
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
-    ctx.lineTo(b.x, b.y + slabDepth);
-    ctx.lineTo(a.x, a.y + slabDepth);
+    ctx.lineTo(b.x, b.y - beamHeight);
+    ctx.lineTo(a.x, a.y - beamHeight);
     ctx.closePath();
-    ctx.save();
-    ctx.shadowColor = 'rgba(56, 189, 248, 0.28)';
-    ctx.shadowBlur = 12;
-    ctx.fillStyle = sideGrad;
+    ctx.fillStyle = beamGrad;
     ctx.fill();
-    ctx.restore();
-
-    ctx.strokeStyle = isSideBevel ? 'rgba(125, 211, 252, 0.26)' : 'rgba(125, 211, 252, 0.38)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // Very subtle grid-emanating glowing accent line along bevel face
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y + slabDepth * 0.32);
-    ctx.lineTo(b.x, b.y + slabDepth * 0.32);
-    ctx.strokeStyle = isSideBevel ? 'rgba(56, 189, 248, 0.14)' : 'rgba(125, 211, 252, 0.22)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
   }
 
   // Tabletop surface
@@ -1037,11 +1012,98 @@ export function draw3DCommandTableSlab(
   ctx.fillStyle = deckGrad;
   ctx.fill();
 
+  // Translucent luminous glass side panels (front & side walls) radiating light upwards
+  for (let i = 0; i < 4; i++) {
+    const a = corners[i];
+    const b = corners[(i + 1) % 4];
+    if (b.x >= a.x) continue;
+
+    const isSideBevel = i === 1 || i === 3;
+    const minY = Math.min(a.y, b.y);
+    const maxY = Math.max(a.y, b.y);
+
+    // 1. Frosted glowing glass panel body (brighter core + glowing bottom/top rails)
+    const glassGrad = ctx.createLinearGradient(0, minY, 0, maxY + slabDepth);
+    glassGrad.addColorStop(0, isSideBevel ? 'rgba(56, 189, 248, 0.30)' : 'rgba(125, 211, 252, 0.36)');
+    glassGrad.addColorStop(0.42, isSideBevel ? 'rgba(14, 165, 233, 0.16)' : 'rgba(56, 189, 248, 0.22)');
+    glassGrad.addColorStop(0.85, 'rgba(12, 74, 110, 0.28)');
+    glassGrad.addColorStop(1, 'rgba(56, 189, 248, 0.42)');
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.lineTo(b.x, b.y + slabDepth);
+    ctx.lineTo(a.x, a.y + slabDepth);
+    ctx.closePath();
+    ctx.shadowColor = 'rgba(56, 189, 248, 0.48)';
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = 'rgba(6, 18, 34, 0.78)';
+    ctx.fill();
+    ctx.fillStyle = glassGrad;
+    ctx.fill();
+
+    // Subtle glass vertical light mullions inside the side panel
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.16)';
+    ctx.lineWidth = 1;
+    for (let k = 1; k < 8; k++) {
+      const t = k / 8;
+      const mx = a.x + (b.x - a.x) * t;
+      const my = a.y + (b.y - a.y) * t;
+      ctx.beginPath();
+      ctx.moveTo(mx, my);
+      ctx.lineTo(mx, my + slabDepth);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Top & bottom glass edge rails
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.62)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y + slabDepth);
+    ctx.lineTo(b.x, b.y + slabDepth);
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    // 2. Volumetric light radiating upward out of the side glass panels!
+    const frontBeamGrad = ctx.createLinearGradient(0, maxY, 0, minY - beamHeight * 1.15);
+    frontBeamGrad.addColorStop(0, isSideBevel ? 'rgba(56, 189, 248, 0.20)' : 'rgba(125, 211, 252, 0.25)');
+    frontBeamGrad.addColorStop(0.45, 'rgba(56, 189, 248, 0.08)');
+    frontBeamGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.lineTo(b.x, b.y - beamHeight * 1.15);
+    ctx.lineTo(a.x, a.y - beamHeight * 1.15);
+    ctx.closePath();
+    ctx.fillStyle = frontBeamGrad;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Soft perimeter light ring around tabletop rim
   ctx.save();
-  ctx.shadowColor = 'rgba(56, 189, 248, 0.42)';
-  ctx.shadowBlur = 14;
-  ctx.strokeStyle = 'rgba(125, 211, 252, 0.48)';
-  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(tl.x, tl.y);
+  ctx.lineTo(tr.x, tr.y);
+  ctx.lineTo(br.x, br.y);
+  ctx.lineTo(bl.x, bl.y);
+  ctx.closePath();
+  ctx.shadowColor = 'rgba(125, 211, 252, 0.55)';
+  ctx.shadowBlur = 16;
+  ctx.strokeStyle = 'rgba(186, 230, 253, 0.52)';
+  ctx.lineWidth = 1.7;
   ctx.stroke();
   ctx.restore();
 
