@@ -977,25 +977,31 @@ export function draw3DCommandTableSlab(
   ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
   ctx.fill();
 
-  // Subtle upward-radiating glow from back glass side panels (behind the board)
-  const beamHeight = Math.max(24, slabDepth * 1.65);
-  for (let i = 0; i < 4; i++) {
-    const a = corners[i];
-    const b = corners[(i + 1) % 4];
-    if (b.x < a.x) continue; // front-facing panels render after deck
-    const beamGrad = ctx.createLinearGradient(0, Math.min(a.y, b.y) - beamHeight, 0, Math.max(a.y, b.y));
-    beamGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
-    beamGrad.addColorStop(0.55, 'rgba(56, 189, 248, 0.09)');
-    beamGrad.addColorStop(1, 'rgba(125, 211, 252, 0.24)');
+  // Continuous, evenly dispersed volumetric cyan glow radiating upward & outward from all 4 glass sides
+  // Uses rounded closed perimeter strokes so all 4 corners disperse seamlessly with zero hard cutoffs.
+  const perimeterDispersion = [
+    { dy: -26, width: 112, alpha: 0.032 },
+    { dy: -18, width: 78, alpha: 0.056 },
+    { dy: -11, width: 48, alpha: 0.088 },
+    { dy: -5, width: 24, alpha: 0.135 },
+    { dy: 1, width: 10, alpha: 0.18 },
+  ];
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  for (const layer of perimeterDispersion) {
     ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.lineTo(b.x, b.y - beamHeight);
-    ctx.lineTo(a.x, a.y - beamHeight);
+    ctx.moveTo(tl.x, tl.y + layer.dy);
+    ctx.lineTo(tr.x, tr.y + layer.dy);
+    ctx.lineTo(br.x, br.y + layer.dy);
+    ctx.lineTo(bl.x, bl.y + layer.dy);
     ctx.closePath();
-    ctx.fillStyle = beamGrad;
-    ctx.fill();
+    ctx.strokeStyle = `rgba(56, 189, 248, ${layer.alpha})`;
+    ctx.lineWidth = layer.width;
+    ctx.stroke();
   }
+  ctx.restore();
 
   // Tabletop surface
   const deckGrad = ctx.createLinearGradient(tl.x, tl.y, br.x, br.y);
@@ -1012,7 +1018,7 @@ export function draw3DCommandTableSlab(
   ctx.fillStyle = deckGrad;
   ctx.fill();
 
-  // Translucent luminous glass side panels (front & side walls) radiating light upwards
+  // Translucent luminous frosted glass side panels (front & side walls) + bottom base dispersion
   for (let i = 0; i < 4; i++) {
     const a = corners[i];
     const b = corners[(i + 1) % 4];
@@ -1022,12 +1028,12 @@ export function draw3DCommandTableSlab(
     const minY = Math.min(a.y, b.y);
     const maxY = Math.max(a.y, b.y);
 
-    // 1. Frosted glowing glass panel body (brighter core + glowing bottom/top rails)
+    // 1. Intense frosted glowing glass panel body
     const glassGrad = ctx.createLinearGradient(0, minY, 0, maxY + slabDepth);
-    glassGrad.addColorStop(0, isSideBevel ? 'rgba(56, 189, 248, 0.30)' : 'rgba(125, 211, 252, 0.36)');
-    glassGrad.addColorStop(0.42, isSideBevel ? 'rgba(14, 165, 233, 0.16)' : 'rgba(56, 189, 248, 0.22)');
-    glassGrad.addColorStop(0.85, 'rgba(12, 74, 110, 0.28)');
-    glassGrad.addColorStop(1, 'rgba(56, 189, 248, 0.42)');
+    glassGrad.addColorStop(0, isSideBevel ? 'rgba(125, 211, 252, 0.42)' : 'rgba(186, 230, 253, 0.48)');
+    glassGrad.addColorStop(0.45, isSideBevel ? 'rgba(56, 189, 248, 0.24)' : 'rgba(56, 189, 248, 0.30)');
+    glassGrad.addColorStop(0.85, 'rgba(14, 165, 233, 0.38)');
+    glassGrad.addColorStop(1, 'rgba(186, 230, 253, 0.62)');
 
     ctx.save();
     ctx.beginPath();
@@ -1036,16 +1042,14 @@ export function draw3DCommandTableSlab(
     ctx.lineTo(b.x, b.y + slabDepth);
     ctx.lineTo(a.x, a.y + slabDepth);
     ctx.closePath();
-    ctx.shadowColor = 'rgba(56, 189, 248, 0.48)';
-    ctx.shadowBlur = 18;
-    ctx.fillStyle = 'rgba(6, 18, 34, 0.78)';
+    ctx.fillStyle = 'rgba(7, 22, 42, 0.72)';
     ctx.fill();
     ctx.fillStyle = glassGrad;
     ctx.fill();
 
-    // Subtle glass vertical light mullions inside the side panel
+    // Vertical glass panel light mullions
     ctx.clip();
-    ctx.strokeStyle = 'rgba(186, 230, 253, 0.16)';
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.24)';
     ctx.lineWidth = 1;
     for (let k = 1; k < 8; k++) {
       const t = k / 8;
@@ -1058,52 +1062,47 @@ export function draw3DCommandTableSlab(
     }
     ctx.restore();
 
-    // Top & bottom glass edge rails
+    // Bright glass top & bottom light rails + rounded downward/outward glow (no corner cutoff!)
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y + slabDepth * 0.6);
+    ctx.lineTo(b.x, b.y + slabDepth * 0.6);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+    ctx.lineWidth = slabDepth * 1.4;
+    ctx.stroke();
+
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
-    ctx.strokeStyle = 'rgba(186, 230, 253, 0.62)';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.78)';
+    ctx.lineWidth = 1.75;
     ctx.stroke();
 
     ctx.beginPath();
     ctx.moveTo(a.x, a.y + slabDepth);
     ctx.lineTo(b.x, b.y + slabDepth);
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
-    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.64)';
+    ctx.lineWidth = 1.4;
     ctx.stroke();
-
-    // 2. Volumetric light radiating upward out of the side glass panels!
-    const frontBeamGrad = ctx.createLinearGradient(0, maxY, 0, minY - beamHeight * 1.15);
-    frontBeamGrad.addColorStop(0, isSideBevel ? 'rgba(56, 189, 248, 0.20)' : 'rgba(125, 211, 252, 0.25)');
-    frontBeamGrad.addColorStop(0.45, 'rgba(56, 189, 248, 0.08)');
-    frontBeamGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.lineTo(b.x, b.y - beamHeight * 1.15);
-    ctx.lineTo(a.x, a.y - beamHeight * 1.15);
-    ctx.closePath();
-    ctx.fillStyle = frontBeamGrad;
-    ctx.fill();
     ctx.restore();
   }
 
-  // Soft perimeter light ring around tabletop rim
+  // Intense smooth inner-rim glass light bleed onto board edges (zero hard cutoffs)
   ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineJoin = 'round';
   ctx.beginPath();
   ctx.moveTo(tl.x, tl.y);
   ctx.lineTo(tr.x, tr.y);
   ctx.lineTo(br.x, br.y);
   ctx.lineTo(bl.x, bl.y);
   ctx.closePath();
-  ctx.shadowColor = 'rgba(125, 211, 252, 0.55)';
-  ctx.shadowBlur = 16;
-  ctx.strokeStyle = 'rgba(186, 230, 253, 0.52)';
-  ctx.lineWidth = 1.7;
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.18)';
+  ctx.lineWidth = 12;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(186, 230, 253, 0.62)';
+  ctx.lineWidth = 1.8;
   ctx.stroke();
   ctx.restore();
 
@@ -1500,26 +1499,30 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     ctx.stroke();
   }
 
-  // Outer tactical frame with soft grid-emanating edge glow
+  // Outer tactical frame with smooth even dispersing cyan glow
   const fTL = proj(layout.originX, layout.originY);
   const fTR = proj(layout.originX + layout.boardSpan, layout.originY);
   const fBR = proj(layout.originX + layout.boardSpan, layout.originY + layout.boardSpan);
   const fBL = proj(layout.originX, layout.originY + layout.boardSpan);
   ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineJoin = 'round';
   ctx.beginPath();
   ctx.moveTo(fTL.x, fTL.y);
   ctx.lineTo(fTR.x, fTR.y);
   ctx.lineTo(fBR.x, fBR.y);
   ctx.lineTo(fBL.x, fBL.y);
   ctx.closePath();
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.11)';
-  ctx.lineWidth = 5;
-  ctx.stroke();
-  ctx.shadowColor = 'rgba(125, 211, 252, 0.52)';
-  ctx.shadowBlur = 10;
-  ctx.strokeStyle = 'rgba(125, 211, 252, 0.38)';
-  ctx.lineWidth = 1.35;
-  ctx.stroke();
+  for (const [lw, al] of [
+    [26, 0.045],
+    [13, 0.085],
+    [5, 0.16],
+    [1.6, 0.52],
+  ] as const) {
+    ctx.strokeStyle = `rgba(125, 211, 252, ${al})`;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+  }
   ctx.restore();
 
   // Waypoint star points
