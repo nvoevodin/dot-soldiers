@@ -5,6 +5,7 @@ import {
   Box,
   Check,
   Crosshair,
+  Languages,
   Layers,
   Link2,
   Music,
@@ -34,6 +35,7 @@ import {
   passTurn,
   undoLastMove,
 } from './engine/rules';
+import { getTranslations } from './i18n/translations';
 import type {
   BoardEra,
   BoardSize,
@@ -42,6 +44,7 @@ import type {
   DeploymentEffect,
   GameMode,
   GameState,
+  Language,
   Player,
 } from './types/game';
 import { parseUrlConfig, syncUrlConfig } from './utils/urlConfig';
@@ -53,31 +56,6 @@ interface TacticalEvent {
 }
 
 type AppScreen = 'launch' | 'menu' | 'game';
-
-const BOARD_LABELS: Record<BoardSize, string> = {
-  9: '9×9 Blitz',
-  13: '13×13 Classic',
-  19: '19×19 Tourney',
-  25: '25×25 Brigade',
-  31: '31×31 Theater',
-  39: '39×39 Conquest',
-};
-
-const MODE_LABELS: Record<GameMode, string> = {
-  easy: 'AI Easy',
-  tactical: 'AI Tactical',
-  advanced: 'AI Advanced',
-  insane: 'AI Insane',
-  pvp: 'Pass & Play',
-};
-
-const RED_TEAM_LABELS: Record<GameMode, string> = {
-  easy: 'Red AI · Easy',
-  tactical: 'Red AI · Tactical',
-  advanced: 'Red AI · Advanced',
-  insane: 'Red AI · Insane',
-  pvp: 'Red Syndicate',
-};
 
 function formatCoord(coord: Coord): string {
   return formatCoordLabel(coord);
@@ -95,6 +73,9 @@ export default function App() {
   gameStateRef.current = gameState;
   const [boardView, setBoardView] = useState<BoardView>(initialConfig.current.view);
   const [boardEra, setBoardEra] = useState<BoardEra>(initialConfig.current.era);
+  const [lang, setLang] = useState<Language>(initialConfig.current.lang);
+  const langRef = useRef(lang);
+  langRef.current = lang;
   const [boardTilt, setBoardTilt] = useState<TiltConfig>(DEFAULT_TILT);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [musicEnabled, setMusicEnabled] = useState(true);
@@ -103,26 +84,29 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [effects, setEffects] = useState<DeploymentEffect[]>([]);
-  const [events, setEvents] = useState<TacticalEvent[]>([
+  const [events, setEvents] = useState<TacticalEvent[]>(() => [
     {
       id: 'init',
-      text: 'Grid online. Blue Vanguard deploys first.',
+      text: getTranslations(initialConfig.current.lang).events.init,
       tone: 'neutral',
     },
   ]);
+
+  const t = getTranslations(lang);
 
   const pushEvent = useCallback((text: string, tone: TacticalEvent['tone']) => {
     setEvents((prev) => [{ id: `${Date.now()}-${Math.random()}`, text, tone }, ...prev].slice(0, 6));
   }, []);
 
-  // Sync URL query params whenever configuration changes
+  // Sync URL query params and document language whenever configuration changes
   useEffect(() => {
     const activeSize = screen === 'game' ? gameState.size : menuSize;
     const activeMode = screen === 'game' ? gameState.mode : menuMode;
-    syncUrlConfig(activeSize, activeMode, boardView, boardEra);
-  }, [screen, gameState.size, gameState.mode, menuSize, menuMode, boardView, boardEra]);
+    syncUrlConfig(activeSize, activeMode, boardView, boardEra, lang);
+    document.documentElement.lang = lang;
+  }, [screen, gameState.size, gameState.mode, menuSize, menuMode, boardView, boardEra, lang]);
 
-  // Keep audio engines synced with toggles & start background music on first user gesture
+  // Keep audio engines synced with toggles (default ON for both SFX & Music)
   useEffect(() => {
     sfx.setEnabled(soundEnabled);
   }, [soundEnabled]);
@@ -180,6 +164,27 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [effects]);
 
+  const toggleSound = useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      sfx.setEnabled(next);
+      if (next) {
+        sfx.unlock();
+        sfx.playUiTap();
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleMusic = useCallback(() => {
+    setMusicEnabled((prev) => {
+      const next = !prev;
+      sfx.playUiTap();
+      if (next) music.unlockAndStart();
+      return next;
+    });
+  }, []);
+
   const commitMove = useCallback(
     (coord: Coord) => {
       const prev = gameStateRef.current;
@@ -190,8 +195,10 @@ export default function App() {
       gameStateRef.current = result.nextState;
       setGameState(result.nextState);
 
+      const tr = getTranslations(langRef.current).events;
       const mover: Player = prev.activePlayer;
-      const teamLabel = mover === 'blue' ? 'BLUE' : prev.mode === 'pvp' ? 'RED' : 'AI RED';
+      const teamLabel =
+        mover === 'blue' ? tr.teamBlue : prev.mode === 'pvp' ? tr.teamRedHuman : tr.teamRedAi;
       const isCapture =
         result.capture.capturedCount > 0 || result.capture.liberatedCount > 0;
 
@@ -208,17 +215,14 @@ export default function App() {
         }, 560);
         const parts: string[] = [];
         if (result.capture.capturedCount > 0) {
-          parts.push(`+${result.capture.capturedCount} captured`);
+          parts.push(tr.capCount(result.capture.capturedCount));
         }
         if (result.capture.liberatedCount > 0) {
-          parts.push(`${result.capture.liberatedCount} liberated`);
+          parts.push(tr.libCount(result.capture.liberatedCount));
         }
-        pushEvent(
-          `${teamLabel} sealed perimeter at ${formatCoord(coord)} (${parts.join(', ')})`,
-          'capture'
-        );
+        pushEvent(tr.captured(teamLabel, formatCoord(coord), parts.join(', ')), 'capture');
       } else {
-        pushEvent(`${teamLabel} deployed at ${formatCoord(coord)}`, mover);
+        pushEvent(tr.deployed(teamLabel, formatCoord(coord)), mover);
       }
 
       if (result.nextState.gameOver) {
@@ -233,8 +237,10 @@ export default function App() {
   const handlePass = useCallback(() => {
     const prev = gameStateRef.current;
     if (prev.gameOver) return;
+    const tr = getTranslations(langRef.current).events;
     const mover = prev.activePlayer;
-    const teamLabel = mover === 'blue' ? 'BLUE' : prev.mode === 'pvp' ? 'RED' : 'AI RED';
+    const teamLabel =
+      mover === 'blue' ? tr.teamBlue : prev.mode === 'pvp' ? tr.teamRedHuman : tr.teamRedAi;
     const next = passTurn(prev);
 
     gameStateRef.current = next;
@@ -243,9 +249,9 @@ export default function App() {
     sfx.playPass();
     if (next.gameOver) {
       sfx.playGameOver();
-      pushEvent(`${teamLabel} passed — consecutive pass ends match.`, 'neutral');
+      pushEvent(tr.consecutivePass(teamLabel), 'neutral');
     } else {
-      pushEvent(`${teamLabel} passed turn.`, mover);
+      pushEvent(tr.passed(teamLabel), mover);
     }
   }, [pushEvent]);
 
@@ -257,17 +263,18 @@ export default function App() {
     setGameState(next);
     setEffects((effs) => effs.filter((e) => next.grid[e.coord.r]?.[e.coord.c]?.soldier !== null));
     sfx.playPass();
-    pushEvent('Turn reverted via tactical undo.', 'neutral');
+    pushEvent(getTranslations(langRef.current).events.reverted, 'neutral');
   }, [pushEvent]);
 
   const handleReset = useCallback(
     (nextSize: BoardSize = gameState.size, nextMode: GameMode = gameState.mode) => {
+      const tr = getTranslations(langRef.current);
       setEffects([]);
       setGameState(createInitialGameState(nextSize, nextMode));
       setEvents([
         {
           id: `reset-${Date.now()}`,
-          text: `New ${nextSize}×${nextSize} match (${MODE_LABELS[nextMode]}). Blue deploys first.`,
+          text: tr.events.newMatch(nextSize, tr.modeLabels[nextMode]),
           tone: 'neutral',
         },
       ]);
@@ -278,7 +285,7 @@ export default function App() {
   const handleCopyShareLink = useCallback(async () => {
     const activeSize = screen === 'game' ? gameState.size : menuSize;
     const activeMode = screen === 'game' ? gameState.mode : menuMode;
-    const shareUrl = syncUrlConfig(activeSize, activeMode, boardView, boardEra);
+    const shareUrl = syncUrlConfig(activeSize, activeMode, boardView, boardEra, lang);
     try {
       await navigator.clipboard.writeText(shareUrl);
       setLinkCopied(true);
@@ -286,10 +293,13 @@ export default function App() {
     } catch {
       // Clipboard API fallback ignored if unavailable
     }
-  }, [boardEra, boardView, gameState.mode, gameState.size, menuMode, menuSize, screen]);
+  }, [boardEra, boardView, gameState.mode, gameState.size, lang, menuMode, menuSize, screen]);
 
-  const handleEnterMenu = useCallback(() => {
-    music.unlockAndStart();
+  const handleEnterMenu = useCallback((fromUserGesture = false) => {
+    if (fromUserGesture) {
+      sfx.unlock();
+      music.unlockAndStart();
+    }
     setScreen('menu');
   }, []);
 
@@ -301,6 +311,7 @@ export default function App() {
   }, [handleReset, menuMode, menuSize]);
 
   const handleReturnToMenu = useCallback(() => {
+    sfx.playUiTap();
     setMenuSize(gameStateRef.current.size);
     setMenuMode(gameStateRef.current.mode);
     setScreen('menu');
@@ -332,7 +343,7 @@ export default function App() {
   const canHumanInteract = !gameState.gameOver && !isAITurn;
 
   if (screen === 'launch') {
-    return <LaunchScreen era={boardEra} onComplete={handleEnterMenu} />;
+    return <LaunchScreen era={boardEra} lang={lang} onComplete={handleEnterMenu} />;
   }
 
   if (screen === 'menu') {
@@ -343,6 +354,7 @@ export default function App() {
           selectedMode={menuMode}
           selectedView={boardView}
           selectedEra={boardEra}
+          selectedLang={lang}
           soundEnabled={soundEnabled}
           musicEnabled={musicEnabled}
           trackInfo={trackInfo}
@@ -351,19 +363,21 @@ export default function App() {
           onSelectMode={setMenuMode}
           onSelectView={setBoardView}
           onSelectEra={setBoardEra}
-          onToggleSound={() => setSoundEnabled((s) => !s)}
-          onToggleMusic={() => setMusicEnabled((m) => !m)}
+          onSelectLang={setLang}
+          onToggleSound={toggleSound}
+          onToggleMusic={toggleMusic}
           onNextTrack={() => music.nextTrack()}
           onOpenRules={() => setRulesOpen(true)}
           onCopyShareLink={handleCopyShareLink}
           onStartMatch={handleStartMatch}
         />
-        <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+        <RulesModal open={rulesOpen} lang={lang} onClose={() => setRulesOpen(false)} />
       </>
     );
   }
 
   const latestEvent = events[0];
+  const boardTitle = `${gameState.size}×${gameState.size} ${t.sizeTitles[gameState.size]}`;
 
   return (
     <div className="relative flex h-[100dvh] flex-col overflow-hidden bg-[#040812] text-slate-100">
@@ -391,17 +405,19 @@ export default function App() {
               <div>
                 <div className="flex items-center gap-1.5">
                   <span className="font-mono text-[11px] font-black tracking-wider text-white uppercase drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)] sm:text-xs">
-                    <span className="sm:hidden">Blue</span>
-                    <span className="hidden sm:inline">Blue Vanguard</span>
+                    <span className="sm:hidden">{t.blueMobile}</span>
+                    <span className="hidden sm:inline">{t.blueFull}</span>
                   </span>
                   {!gameState.gameOver && gameState.activePlayer === 'blue' && (
                     <span className="hidden rounded-full border border-slate-950 bg-amber-300 px-2 py-0.5 font-mono text-[9px] font-black text-slate-950 sm:inline">
-                      YOUR TURN
+                      {t.yourTurn}
                     </span>
                   )}
                 </div>
                 <p className="font-mono text-[9px] font-semibold text-sky-100/80 sm:text-[10px]">
-                  {gameState.activeCounts.blue} <span className="hidden sm:inline">active </span>units
+                  {gameState.activeCounts.blue}{' '}
+                  <span className="sm:hidden">{t.unitsWord}</span>
+                  <span className="hidden sm:inline">{t.activeUnitsWord}</span>
                 </p>
               </div>
             </div>
@@ -410,7 +426,7 @@ export default function App() {
                 {String(gameState.scores.blue).padStart(2, '0')}
               </span>
               <span className="hidden font-mono text-[9px] font-bold tracking-widest text-sky-100/90 uppercase sm:block">
-                PTS
+                {t.pts}
               </span>
             </div>
           </div>
@@ -424,7 +440,7 @@ export default function App() {
               <div className="leading-tight">
                 <div className="flex items-center gap-1.5">
                   <span className="hidden font-mono text-xs font-black tracking-wider text-white uppercase sm:inline">
-                    Dot Soldiers
+                    {t.brandTop} {t.brandBottom}
                   </span>
                   <span className="rounded-full border border-slate-950 bg-amber-300 px-2 py-0.5 font-mono text-[10px] font-black text-slate-950">
                     T{gameState.moveCount + 1}
@@ -434,7 +450,7 @@ export default function App() {
                   </span>
                 </div>
                 <p className="hidden font-mono text-[9px] tracking-wider text-slate-400 uppercase sm:block">
-                  {BOARD_LABELS[gameState.size]} · {MODE_LABELS[gameState.mode]}
+                  {boardTitle} · {t.modeLabels[gameState.mode]}
                 </p>
               </div>
             </div>
@@ -446,50 +462,59 @@ export default function App() {
                 type="button"
                 onClick={handleReturnToMenu}
                 className="arcade-btn arcade-slate flex items-center gap-1 rounded-xl px-2.5 py-1 font-mono text-[10px] font-black text-white sm:text-[11px]"
-                title="Exit to Main Menu"
+                title={t.exitMatch}
               >
                 <ArrowLeft className="h-3 w-3 text-sky-300" />
-                <span>Exit</span>
+                <span>{t.exit}</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => setSettingsOpen(true)}
+                onClick={() => {
+                  sfx.playUiTap();
+                  setSettingsOpen(true);
+                }}
                 className="arcade-btn arcade-blue flex items-center gap-1 rounded-xl px-2.5 py-1 font-mono text-[10px] font-black text-white sm:hidden"
-                title="Battlefield Settings"
-                aria-label="Open Battlefield Settings"
+                title={t.battlefieldSettings}
+                aria-label={t.battlefieldSettings}
               >
                 <Settings className="h-3 w-3" />
-                <span>Settings</span>
+                <span>{t.settings}</span>
               </button>
 
               <div
                 className="hidden items-center rounded-xl border border-slate-950 bg-slate-950/90 p-0.5 sm:flex"
                 role="group"
-                aria-label="Board View Version"
+                aria-label={t.mapViewLabel}
               >
                 <button
                   type="button"
-                  onClick={() => setBoardView('2d')}
+                  onClick={() => {
+                    sfx.playUiTap();
+                    setBoardView('2d');
+                  }}
                   className={`flex items-center gap-1 rounded-lg px-2 py-0.5 font-mono text-[10px] font-black transition ${
                     boardView === '2d'
                       ? 'bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-sm'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
-                  title="Main 2D View"
+                  title={t.view2dFlat}
                 >
                   <Layers className="h-3 w-3" />
                   <span>2D</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setBoardView('3d')}
+                  onClick={() => {
+                    sfx.playUiTap();
+                    setBoardView('3d');
+                  }}
                   className={`flex items-center gap-1 rounded-lg px-2 py-0.5 font-mono text-[10px] font-black transition ${
                     boardView === '3d'
                       ? 'bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 shadow-sm'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
-                  title="3D Command Table"
+                  title={t.view3dTable}
                 >
                   <Box className="h-3 w-3" />
                   <span>3D</span>
@@ -499,42 +524,65 @@ export default function App() {
               <div
                 className="hidden items-center rounded-xl border border-slate-950 bg-slate-950/90 p-0.5 sm:flex"
                 role="group"
-                aria-label="Army Era"
+                aria-label={t.troopEraLabel}
               >
                 <button
                   type="button"
-                  onClick={() => setBoardEra('modern')}
+                  onClick={() => {
+                    sfx.playUiTap();
+                    setBoardEra('modern');
+                  }}
                   className={`rounded-lg px-1.5 py-0.5 font-mono text-[10px] font-black transition ${
                     boardEra === 'modern'
                       ? 'bg-gradient-to-b from-sky-400 to-blue-600 text-white'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
-                  title="Modern Tactical Troops"
+                  title={t.eraModernLong}
                 >
-                  <span className="sm:hidden">Mod</span>
-                  <span className="hidden sm:inline">Modern</span>
+                  <span className="sm:hidden">{t.eraModernClsMobile}</span>
+                  <span className="hidden sm:inline">{t.eraModernBtn}</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setBoardEra('classic')}
+                  onClick={() => {
+                    sfx.playUiTap();
+                    setBoardEra('classic');
+                  }}
                   className={`rounded-lg px-1.5 py-0.5 font-mono text-[10px] font-black transition ${
                     boardEra === 'classic'
                       ? 'bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
-                  title="Classic 17–18th Century Generals & Musketeers"
+                  title={t.eraClassicLong}
                 >
-                  <span className="sm:hidden">Cls</span>
-                  <span className="hidden sm:inline">Classic</span>
+                  <span className="sm:hidden">{t.eraClassicClsMobile}</span>
+                  <span className="hidden sm:inline">{t.eraClassicBtn}</span>
                 </button>
               </div>
 
               <button
                 type="button"
-                onClick={handleCopyShareLink}
+                onClick={() => {
+                  sfx.playUiTap();
+                  setLang((l) => (l === 'en' ? 'ru' : 'en'));
+                }}
+                className="arcade-btn arcade-slate hidden items-center gap-1 rounded-xl px-2 py-1 font-mono text-[10px] font-black text-amber-200 sm:inline-flex"
+                title={t.languageLabel}
+                aria-label={t.languageLabel}
+              >
+                <Languages className="h-3 w-3 text-sky-300" />
+                <span>{lang === 'ru' ? 'RU' : 'EN'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.playUiTap();
+                  handleCopyShareLink();
+                }}
                 className="arcade-btn arcade-slate hidden rounded-xl p-1.5 text-slate-100 sm:inline-flex"
-                title={linkCopied ? 'Copied match link!' : 'Copy shareable match URL'}
-                aria-label="Share match link"
+                title={linkCopied ? t.copiedBtn : t.shareBtn}
+                aria-label={t.shareBtn}
               >
                 {linkCopied ? (
                   <Check className="h-3.5 w-3.5 text-lime-300" />
@@ -546,12 +594,12 @@ export default function App() {
               <div className="hidden items-center gap-0.5 sm:flex">
                 <button
                   type="button"
-                  onClick={() => setMusicEnabled((m) => !m)}
+                  onClick={toggleMusic}
                   className={`arcade-btn flex items-center gap-1 rounded-xl px-1.5 py-1 font-mono text-[10px] font-black ${
                     musicEnabled ? 'arcade-blue text-white' : 'arcade-slate text-slate-400'
                   }`}
-                  aria-label={musicEnabled ? 'Mute background music' : 'Enable background music'}
-                  title={`Track ${trackInfo.index + 1}/${trackInfo.total}: ${trackInfo.title}`}
+                  aria-label={t.bgmState(musicEnabled)}
+                  title={t.trackLabel(trackInfo.index, trackInfo.total, trackInfo.title)}
                 >
                   <Music className="h-3 w-3" />
                   <span className="hidden sm:inline">
@@ -560,10 +608,13 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => music.nextTrack()}
+                  onClick={() => {
+                    sfx.playUiTap();
+                    music.nextTrack();
+                  }}
                   className="arcade-btn arcade-slate hidden rounded-xl p-1 text-slate-200 sm:inline-flex"
-                  aria-label="Next 8-bit track"
-                  title={`Next track (now: ${trackInfo.title})`}
+                  aria-label={t.nextTrackTitle}
+                  title={t.nextTrackTitle}
                 >
                   <SkipForward className="h-3 w-3" />
                 </button>
@@ -571,25 +622,32 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => setSoundEnabled((s) => !s)}
+                onClick={toggleSound}
                 className={`arcade-btn hidden rounded-xl p-1 sm:inline-flex sm:p-1.5 ${
                   soundEnabled ? 'arcade-amber text-slate-950' : 'arcade-slate text-slate-400'
                 }`}
-                aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
-                title={soundEnabled ? 'SFX On' : 'SFX Muted'}
+                aria-label={t.sfxState(soundEnabled)}
+                title={t.sfxState(soundEnabled)}
               >
-                {soundEnabled ? <Volume2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" /> : <VolumeX className="h-3 w-3 sm:h-3.5 sm:w-3.5" />}
+                {soundEnabled ? (
+                  <Volume2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                ) : (
+                  <VolumeX className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                )}
               </button>
 
               <button
                 type="button"
-                onClick={() => setRulesOpen(true)}
+                onClick={() => {
+                  sfx.playUiTap();
+                  setRulesOpen(true);
+                }}
                 className="arcade-btn arcade-slate flex items-center gap-1 rounded-xl p-1 font-mono text-[10px] font-black text-amber-200 sm:px-2 sm:py-1"
-                title="Field Manual & Rules"
-                aria-label="Rules"
+                title={t.fieldManualAndRules}
+                aria-label={t.rules}
               >
                 <BookOpen className="h-3 w-3 text-amber-300" />
-                <span className="hidden sm:inline">Rules</span>
+                <span className="hidden sm:inline">{t.rules}</span>
               </button>
             </div>
           </div>
@@ -607,7 +665,7 @@ export default function App() {
                 {String(gameState.scores.red).padStart(2, '0')}
               </span>
               <span className="hidden font-mono text-[9px] font-bold tracking-widest text-rose-100/90 uppercase sm:block">
-                PTS
+                {t.pts}
               </span>
             </div>
 
@@ -616,16 +674,20 @@ export default function App() {
                 <div className="flex items-center justify-end gap-1.5">
                   {!gameState.gameOver && gameState.activePlayer === 'red' && (
                     <span className="hidden rounded-full border border-slate-950 bg-amber-300 px-2 py-0.5 font-mono text-[9px] font-black text-slate-950 sm:inline">
-                      {isAITurn ? 'THINKING' : 'YOUR TURN'}
+                      {isAITurn ? t.thinking : t.yourTurn}
                     </span>
                   )}
                   <span className="font-mono text-[11px] font-black tracking-wider text-white uppercase drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)] sm:text-xs">
-                    <span className="sm:hidden">{gameState.mode === 'pvp' ? 'Red' : 'Red AI'}</span>
-                    <span className="hidden sm:inline">{RED_TEAM_LABELS[gameState.mode]}</span>
+                    <span className="sm:hidden">
+                      {gameState.mode === 'pvp' ? t.redMobilePvp : t.redMobileAi}
+                    </span>
+                    <span className="hidden sm:inline">{t.redTeamLabels[gameState.mode]}</span>
                   </span>
                 </div>
                 <p className="font-mono text-[9px] font-semibold text-rose-100/80 sm:text-[10px]">
-                  {gameState.activeCounts.red} <span className="hidden sm:inline">active </span>units
+                  {gameState.activeCounts.red}{' '}
+                  <span className="sm:hidden">{t.unitsWord}</span>
+                  <span className="hidden sm:inline">{t.activeUnitsWord}</span>
                 </p>
               </div>
               <div
@@ -647,6 +709,7 @@ export default function App() {
             size={gameState.size}
             view={boardView}
             era={boardEra}
+            lang={lang}
             tilt={boardTilt}
             onChangeTilt={setBoardTilt}
             grid={gameState.grid}
@@ -666,21 +729,21 @@ export default function App() {
                   <Trophy className="h-7 w-7 stroke-[2.4]" />
                 </div>
                 <p className="font-mono text-[11px] font-bold tracking-widest text-amber-300 uppercase">
-                  Operation Complete
+                  {t.opComplete}
                 </p>
                 <h2 className="game-logo-text mt-1 text-2xl font-black tracking-wide text-white uppercase">
                   {gameState.winner === 'draw'
-                    ? 'Tactical Stalemate'
+                    ? t.stalemate
                     : gameState.winner === 'blue'
-                      ? 'Blue Vanguard Wins!'
+                      ? t.blueWins
                       : gameState.mode === 'pvp'
-                        ? 'Red Syndicate Wins!'
-                        : 'Red AI Wins!'}
+                        ? t.redPvpWins
+                        : t.redAiWins}
                 </h2>
                 <p className="mt-2 font-mono text-sm font-bold text-slate-200">
-                  Blue <span className="text-sky-300">{gameState.scores.blue}</span>
+                  {t.blueScoreWord} <span className="text-sky-300">{gameState.scores.blue}</span>
                   {' — '}
-                  <span className="text-rose-400">{gameState.scores.red}</span> Red
+                  <span className="text-rose-400">{gameState.scores.red}</span> {t.redScoreWord}
                 </p>
 
                 <div className="mt-5 flex flex-wrap justify-center gap-2">
@@ -689,7 +752,7 @@ export default function App() {
                     onClick={handleReturnToMenu}
                     className="arcade-btn arcade-slate rounded-full px-4 py-2 font-mono text-xs font-black text-white uppercase"
                   >
-                    Exit
+                    {t.exit}
                   </button>
                   <button
                     type="button"
@@ -697,14 +760,17 @@ export default function App() {
                     disabled={gameState.history.length === 0}
                     className="arcade-btn arcade-amber rounded-full px-4 py-2 font-mono text-xs font-black text-slate-950 uppercase disabled:opacity-40"
                   >
-                    Undo
+                    {t.undo}
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleReset()}
+                    onClick={() => {
+                      sfx.playUiTap();
+                      handleReset();
+                    }}
                     className="arcade-btn arcade-gold rounded-full px-5 py-2 font-mono text-xs font-black text-slate-950 uppercase"
                   >
-                    Play Again
+                    {t.playAgain}
                   </button>
                 </div>
               </div>
@@ -734,7 +800,7 @@ export default function App() {
           <div className="grid w-full grid-cols-3 items-center gap-1.5 sm:flex sm:w-auto sm:gap-2">
             {gameState.territories.length > 0 && (
               <span className="hidden rounded-full border border-cyan-400/30 bg-slate-900/80 px-3 py-1.5 font-mono text-[10px] font-bold text-cyan-200 md:inline">
-                {gameState.territories.length} SECTORS SEALED
+                {t.sectorsSealed(gameState.territories.length)}
               </span>
             )}
             <button
@@ -744,7 +810,7 @@ export default function App() {
               className="arcade-btn arcade-slate flex min-h-[36px] items-center justify-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-xs font-black text-amber-200 uppercase disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-0 sm:px-4"
             >
               <Undo2 className="h-3.5 w-3.5 text-amber-300" />
-              <span>Undo</span>
+              <span>{t.undo}</span>
             </button>
 
             <button
@@ -756,19 +822,21 @@ export default function App() {
                   ? 'arcade-amber text-slate-950'
                   : 'arcade-green text-white'
               }`}
-              title="Pass turn (two consecutive passes end the match)"
             >
               <SkipForward className="h-3.5 w-3.5" />
-              <span>{gameState.consecutivePasses === 1 ? 'End Turn' : 'Pass'}</span>
+              <span>{gameState.consecutivePasses === 1 ? t.endTurn : t.pass}</span>
             </button>
 
             <button
               type="button"
-              onClick={() => handleReset()}
+              onClick={() => {
+                sfx.playUiTap();
+                handleReset();
+              }}
               className="arcade-btn arcade-red flex min-h-[36px] items-center justify-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-xs font-black text-white uppercase sm:min-h-0 sm:px-4"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset</span>
+              <span>{t.reset}</span>
             </button>
           </div>
         </footer>
@@ -779,11 +847,11 @@ export default function App() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
-          aria-label="Battlefield Settings"
+          aria-label={t.battlefieldSettings}
           onClick={() => setSettingsOpen(false)}
         >
           <div
-            className="w-full max-w-sm rounded-3xl border-2 border-sky-400/50 bg-[#081933]/95 p-5 shadow-[0_24px_60px_rgba(2,6,23,0.92)]"
+            className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-3xl border-2 border-sky-400/50 bg-[#081933]/95 p-5 shadow-[0_24px_60px_rgba(2,6,23,0.92)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
@@ -793,10 +861,10 @@ export default function App() {
                 </div>
                 <div>
                   <h2 className="game-logo-text font-mono text-base font-black tracking-wide text-white uppercase">
-                    Battlefield Settings
+                    {t.battlefieldSettings}
                   </h2>
                   <p className="font-mono text-[10px] font-bold text-slate-300">
-                    {BOARD_LABELS[gameState.size]} · {MODE_LABELS[gameState.mode]}
+                    {boardTitle} · {t.modeLabels[gameState.mode]}
                   </p>
                 </div>
               </div>
@@ -811,15 +879,57 @@ export default function App() {
             </div>
 
             <div className="space-y-3.5">
-              {/* Board View */}
+              {/* Language Switcher */}
               <div>
                 <p className="mb-1.5 font-mono text-[10px] font-bold tracking-widest text-slate-300 uppercase">
-                  Map View
+                  {t.languageLabel}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => setBoardView('2d')}
+                    onClick={() => {
+                      sfx.playUiTap();
+                      setLang('en');
+                    }}
+                    className={`arcade-btn flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black ${
+                      lang === 'en'
+                        ? 'arcade-blue text-white'
+                        : 'arcade-slate text-slate-300'
+                    }`}
+                  >
+                    <Languages className="h-3.5 w-3.5" />
+                    <span>English</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.playUiTap();
+                      setLang('ru');
+                    }}
+                    className={`arcade-btn flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black ${
+                      lang === 'ru'
+                        ? 'arcade-amber text-slate-950'
+                        : 'arcade-slate text-slate-300'
+                    }`}
+                  >
+                    <Languages className="h-3.5 w-3.5" />
+                    <span>Русский</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Board View */}
+              <div>
+                <p className="mb-1.5 font-mono text-[10px] font-bold tracking-widest text-slate-300 uppercase">
+                  {t.mapViewLabel}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.playUiTap();
+                      setBoardView('2d');
+                    }}
                     className={`arcade-btn flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black ${
                       boardView === '2d'
                         ? 'arcade-blue text-white'
@@ -827,11 +937,14 @@ export default function App() {
                     }`}
                   >
                     <Layers className="h-3.5 w-3.5" />
-                    <span>2D Flat</span>
+                    <span>{t.view2dFlat}</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setBoardView('3d')}
+                    onClick={() => {
+                      sfx.playUiTap();
+                      setBoardView('3d');
+                    }}
                     className={`arcade-btn flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black ${
                       boardView === '3d'
                         ? 'arcade-amber text-slate-950'
@@ -839,7 +952,7 @@ export default function App() {
                     }`}
                   >
                     <Box className="h-3.5 w-3.5" />
-                    <span>3D Table</span>
+                    <span>{t.view3dTable}</span>
                   </button>
                 </div>
               </div>
@@ -848,7 +961,7 @@ export default function App() {
               {boardView === '3d' && (
                 <div>
                   <p className="mb-1.5 font-mono text-[10px] font-bold tracking-widest text-slate-300 uppercase">
-                    3D Camera Angle
+                    {t.cameraAngleLabel}
                   </p>
                   <div className="grid grid-cols-3 gap-2">
                     {CAMERA_PRESETS.map((preset) => {
@@ -859,14 +972,17 @@ export default function App() {
                         <button
                           key={preset.id}
                           type="button"
-                          onClick={() => setBoardTilt({ ...preset.tilt })}
+                          onClick={() => {
+                            sfx.playUiTap();
+                            setBoardTilt({ ...preset.tilt });
+                          }}
                           className={`arcade-btn rounded-2xl py-2 font-mono text-xs font-black ${
                             active
                               ? 'arcade-amber text-slate-950'
                               : 'arcade-slate text-slate-200'
                           }`}
                         >
-                          {preset.label}
+                          {t.camPresets[preset.id]}
                         </button>
                       );
                     })}
@@ -877,12 +993,15 @@ export default function App() {
               {/* Army Era */}
               <div>
                 <p className="mb-1.5 font-mono text-[10px] font-bold tracking-widest text-slate-300 uppercase">
-                  Troop Era
+                  {t.troopEraLabel}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => setBoardEra('modern')}
+                    onClick={() => {
+                      sfx.playUiTap();
+                      setBoardEra('modern');
+                    }}
                     className={`arcade-btn flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black ${
                       boardEra === 'modern'
                         ? 'arcade-blue text-white'
@@ -890,11 +1009,14 @@ export default function App() {
                     }`}
                   >
                     <Shield className="h-3.5 w-3.5" />
-                    <span>Modern</span>
+                    <span>{t.eraModernLong}</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setBoardEra('classic')}
+                    onClick={() => {
+                      sfx.playUiTap();
+                      setBoardEra('classic');
+                    }}
                     className={`arcade-btn flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black ${
                       boardEra === 'classic'
                         ? 'arcade-amber text-slate-950'
@@ -902,7 +1024,7 @@ export default function App() {
                     }`}
                   >
                     <Shield className="h-3.5 w-3.5" />
-                    <span>17–18c Classic</span>
+                    <span>{t.eraClassicLong}</span>
                   </button>
                 </div>
               </div>
@@ -910,12 +1032,12 @@ export default function App() {
               {/* Audio Controls */}
               <div>
                 <p className="mb-1.5 font-mono text-[10px] font-bold tracking-widest text-slate-300 uppercase">
-                  Audio & Comms
+                  {t.audioCommsLabel}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => setMusicEnabled((m) => !m)}
+                    onClick={toggleMusic}
                     className={`arcade-btn flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black ${
                       musicEnabled
                         ? 'arcade-blue text-white'
@@ -923,11 +1045,11 @@ export default function App() {
                     }`}
                   >
                     <Music className="h-3.5 w-3.5" />
-                    <span>BGM {musicEnabled ? 'ON' : 'OFF'}</span>
+                    <span>{t.bgmState(musicEnabled)}</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSoundEnabled((s) => !s)}
+                    onClick={toggleSound}
                     className={`arcade-btn flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black ${
                       soundEnabled
                         ? 'arcade-amber text-slate-950'
@@ -939,19 +1061,22 @@ export default function App() {
                     ) : (
                       <VolumeX className="h-3.5 w-3.5" />
                     )}
-                    <span>SFX {soundEnabled ? 'ON' : 'OFF'}</span>
+                    <span>{t.sfxState(soundEnabled)}</span>
                   </button>
                 </div>
                 <button
                   type="button"
-                  onClick={() => music.nextTrack()}
+                  onClick={() => {
+                    sfx.playUiTap();
+                    music.nextTrack();
+                  }}
                   className="arcade-btn arcade-slate mt-2 flex w-full items-center justify-between rounded-2xl px-3.5 py-2 font-mono text-[11px] font-bold text-slate-200"
                 >
                   <span className="truncate">
-                    Track {trackInfo.index + 1}/{trackInfo.total}: {trackInfo.title}
+                    {t.trackLabel(trackInfo.index, trackInfo.total, trackInfo.title)}
                   </span>
                   <span className="ml-2 flex shrink-0 items-center gap-1 text-sky-300">
-                    Next <SkipForward className="h-3.5 w-3.5" />
+                    {t.nextShort} <SkipForward className="h-3.5 w-3.5" />
                   </span>
                 </button>
               </div>
@@ -960,7 +1085,10 @@ export default function App() {
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={handleCopyShareLink}
+                  onClick={() => {
+                    sfx.playUiTap();
+                    handleCopyShareLink();
+                  }}
                   className="arcade-btn arcade-slate flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black text-slate-100"
                 >
                   {linkCopied ? (
@@ -968,7 +1096,7 @@ export default function App() {
                   ) : (
                     <Link2 className="h-3.5 w-3.5 text-sky-300" />
                   )}
-                  <span>{linkCopied ? 'Copied!' : 'Share'}</span>
+                  <span>{linkCopied ? t.copiedBtn : t.shareBtn}</span>
                 </button>
                 <button
                   type="button"
@@ -979,7 +1107,7 @@ export default function App() {
                   className="arcade-btn arcade-red flex items-center justify-center gap-1.5 rounded-2xl py-2 font-mono text-xs font-black text-white"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
-                  <span>Exit Match</span>
+                  <span>{t.exitMatch}</span>
                 </button>
               </div>
             </div>
@@ -987,7 +1115,7 @@ export default function App() {
         </div>
       )}
 
-      <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+      <RulesModal open={rulesOpen} lang={lang} onClose={() => setRulesOpen(false)} />
     </div>
   );
 }

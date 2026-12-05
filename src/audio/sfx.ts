@@ -19,9 +19,6 @@ class TacticalAudioEngine {
 
   public setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if (enabled) {
-      this.unlock();
-    }
   }
 
   public isEnabled(): boolean {
@@ -218,19 +215,40 @@ class TacticalAudioEngine {
     });
   }
 
+  /** Crisp subtle UI click for arcade menu buttons and toggles */
+  public playUiTap(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime + 0.008;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(920, now);
+    osc.frequency.exponentialRampToValueAtTime(520, now + 0.028);
+
+    gain.gain.setValueAtTime(0.085, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.035);
+  }
+
   /** Subtle radio squelch chirp for pass/undo */
   public playPass(): void {
     const ctx = this.getContext();
     if (!ctx) return;
 
-    const now = ctx.currentTime;
+    const now = ctx.currentTime + 0.01;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(520, now);
     osc.frequency.exponentialRampToValueAtTime(340, now + 0.09);
 
-    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.setValueAtTime(0.11, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
 
     osc.connect(gain);
@@ -244,7 +262,7 @@ class TacticalAudioEngine {
     const ctx = this.getContext();
     if (!ctx) return;
 
-    const now = ctx.currentTime;
+    const now = ctx.currentTime + 0.012;
     const notes = [440, 554.37, 659.25, 880];
     notes.forEach((freq, i) => {
       const t = now + i * 0.09;

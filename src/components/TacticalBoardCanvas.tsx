@@ -17,9 +17,11 @@ import type {
   CellState,
   Coord,
   DeploymentEffect,
+  Language,
   Player,
   TerritoryPolygon,
 } from '../types/game';
+import { getTranslations } from '../i18n/translations';
 import {
   clampCamera,
   computeBoardLayout,
@@ -38,6 +40,7 @@ interface TacticalBoardCanvasProps {
   size: BoardSize;
   view: BoardView;
   era: BoardEra;
+  lang?: Language;
   tilt?: TiltConfig;
   onChangeTilt?: (next: TiltConfig) => void;
   grid: CellState[][];
@@ -68,6 +71,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
   size,
   view,
   era,
+  lang = 'en',
   tilt: controlledTilt,
   onChangeTilt,
   grid,
@@ -111,10 +115,12 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
   const pinchStartDistRef = useRef<number | null>(null);
   const pinchStartZoomRef = useRef<number>(1);
 
+  const t = getTranslations(lang);
   const stateRef = useRef({
     size,
     view,
     era,
+    lang,
     tilt,
     grid,
     territories,
@@ -131,6 +137,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
     size,
     view,
     era,
+    lang,
     tilt,
     grid,
     territories,
@@ -236,6 +243,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
             camera: cur.camera,
             view: cur.view,
             era: cur.era,
+            lang: cur.lang,
             tilt: animatedTiltRef.current,
             now: Date.now(),
           });
@@ -571,7 +579,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
               title="Right-click drag or Shift+Drag on the board to orbit freely"
             >
               <Compass className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Cam</span>
+              <span className="hidden sm:inline">{t.camLabel}</span>
             </span>
             {CAMERA_PRESETS.map((preset) => {
               const isSelected =
@@ -589,7 +597,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
                       : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                   }`}
                 >
-                  {preset.label}
+                  {t.camPresets[preset.id]}
                 </button>
               );
             })}
@@ -605,11 +613,11 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
                 title="Reset camera to Low 3D default"
               >
                 <RotateCcw className="h-3 w-3" />
-                <span>Reset</span>
+                <span>{t.resetCam}</span>
               </button>
             )}
             <span className="hidden border-l border-slate-700/80 pl-2 pr-1.5 font-mono text-[10px] text-slate-400 md:inline">
-              Right-drag orbit
+              {t.rightDragOrbit}
             </span>
           </div>
         )}
@@ -649,7 +657,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
           {isZoomedIn && (
             <div className="pointer-events-none absolute top-6 right-3 hidden items-center gap-1 rounded-lg border border-slate-800/80 bg-slate-950/75 px-2 py-1 font-mono text-[10px] text-slate-400 backdrop-blur-sm md:flex">
               <Move className="h-3 w-3 text-cyan-400" />
-              <span>Drag or ← → to pan</span>
+              <span>{t.dragToPan}</span>
             </div>
           )}
         </div>
@@ -701,7 +709,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
               title="Zoom out to full board (0)"
             >
               <Maximize2 className="h-3 w-3" />
-              <span>Full</span>
+              <span>{t.fullZoom}</span>
             </button>
 
             <button
@@ -711,8 +719,8 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
               }
               disabled={camera.zoom <= 1.01}
               className="rounded-xl p-1.5 text-slate-200 transition hover:bg-slate-800 hover:text-white disabled:opacity-40"
-              title="Zoom Out (-)"
-              aria-label="Zoom Out"
+              title={t.zoomOutTitle}
+              aria-label={t.zoomOutTitle}
             >
               <ZoomOut className="h-3.5 w-3.5" />
             </button>
@@ -728,8 +736,8 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
               }
               disabled={camera.zoom >= maxZoom - 0.01}
               className="rounded-xl p-1.5 text-slate-200 transition hover:bg-slate-800 hover:text-white disabled:opacity-40"
-              title="Zoom In (+)"
-              aria-label="Zoom In"
+              title={t.zoomInTitle}
+              aria-label={t.zoomInTitle}
             >
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
@@ -741,7 +749,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
               }
               disabled={camera.zoom >= maxZoom - 0.02}
               className="rounded-xl border border-slate-950 bg-gradient-to-b from-sky-400 to-blue-600 px-2.5 py-1 font-mono text-[10px] font-black text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_2px_0_#1e3a8a] transition hover:brightness-110 disabled:opacity-40"
-              title="Zoom in to 9×9 scale"
+              title={t.zoomMaxTitle}
             >
               9×9
             </button>

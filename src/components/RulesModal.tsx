@@ -1,20 +1,28 @@
 import React from 'react';
 import { ShieldAlert, ShieldCheck, Crosshair, RotateCcw, X } from 'lucide-react';
+import { getTranslations } from '../i18n/translations';
+import type { Language } from '../types/game';
 
 interface RulesModalProps {
   open: boolean;
+  lang?: Language;
   onClose: () => void;
 }
 
-export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
+export const RulesModal: React.FC<RulesModalProps> = ({
+  open,
+  lang = 'en',
+  onClose,
+}) => {
   if (!open) return null;
+  const r = getTranslations(lang).rulesModal;
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label="Dot Soldiers Tactical Rules"
+      aria-label={r.title}
       onClick={onClose}
     >
       <div
@@ -24,10 +32,10 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
         <div className="mb-4 flex items-center justify-between border-b border-cyan-300/20 pb-3">
           <div>
             <p className="font-mono text-[10px] font-bold tracking-widest text-amber-300 uppercase">
-              Battlefield Guide
+              {r.badge}
             </p>
             <h2 className="game-logo-text text-xl font-black tracking-wide text-white uppercase">
-              How to Play Dot Soldiers
+              {r.title}
             </h2>
           </div>
           <button
@@ -47,12 +55,10 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                 1
               </span>
               <Crosshair className="h-4 w-4" />
-              Deployment &amp; 8-Way Links
+              {r.sec1Title}
             </div>
             <p className="text-xs leading-relaxed text-slate-300 sm:text-sm">
-              Players alternate deploying soldiers onto any empty, unlocked grid intersection.
-              Active friendly soldiers link across all <strong>8 directions</strong> (orthogonal and
-              diagonal) to form encirclements.
+              {r.sec1Body}
             </p>
           </div>
 
@@ -62,17 +68,15 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                 2
               </span>
               <ShieldCheck className="h-4 w-4" />
-              Captures &amp; Territory Sealing
+              {r.sec2Title}
             </div>
             <p className="text-xs leading-relaxed text-slate-300 sm:text-sm">
-              When your 8-way soldier chain seals off an interior from the outer edges (4-way flood
-              check—<strong>board edges never act as walls</strong>) containing at least one{' '}
-              <strong>active enemy soldier</strong>:
+              {r.sec2Body}
             </p>
             <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs text-slate-300">
-              <li>Every active enemy inside is captured (<strong>+1 pt</strong> each).</li>
-              <li>Empty intersections inside lock against future deployments.</li>
-              <li>The perimeter polygon shades in your team&apos;s color.</li>
+              {r.sec2List.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
             </ul>
           </div>
 
@@ -82,11 +86,10 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                 3
               </span>
               <RotateCcw className="h-4 w-4" />
-              Liberation &amp; Counter-Capture
+              {r.sec3Title}
             </div>
             <p className="text-xs leading-relaxed text-slate-300 sm:text-sm">
-              Surround an opponent&apos;s perimeter wall and close a valid capture around it to
-              capture their wall and <strong>liberate</strong> any captured friendly soldiers inside.
+              {r.sec3Body}
             </p>
           </div>
 
@@ -96,11 +99,10 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                 4
               </span>
               <ShieldAlert className="h-4 w-4" />
-              Empty Loops &amp; Match End
+              {r.sec4Title}
             </div>
             <p className="text-xs leading-relaxed text-slate-300 sm:text-sm">
-              Closing a ring with <strong>no active enemies</strong> inside stays open to both
-              players. Two consecutive passes or a full grid ends the match—highest score wins!
+              {r.sec4Body}
             </p>
           </div>
         </div>
@@ -111,7 +113,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
             onClick={onClose}
             className="arcade-btn arcade-gold rounded-full px-6 py-2 font-mono text-xs font-black tracking-wider text-slate-950 uppercase"
           >
-            Back to Battle
+            {r.cta}
           </button>
         </div>
       </div>

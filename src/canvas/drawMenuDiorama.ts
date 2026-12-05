@@ -1,5 +1,13 @@
 import { applyMove, createInitialGameState, isActiveSoldier } from '../engine/rules';
-import type { BoardEra, BoardView, Coord, DeploymentEffect, GameState, Player } from '../types/game';
+import type {
+  BoardEra,
+  BoardView,
+  Coord,
+  DeploymentEffect,
+  GameState,
+  Language,
+  Player,
+} from '../types/game';
 import {
   computeBoardLayout,
   DEFAULT_TILT,
@@ -72,6 +80,7 @@ export interface MenuStageRenderOptions {
   variant: 'launch' | 'menu';
   era: BoardEra;
   view: BoardView;
+  lang?: Language;
   now: number;
   elapsedSinceMount: number;
   commandPulseAt?: number;
@@ -91,6 +100,7 @@ export function renderMenuGameStage(opts: MenuStageRenderOptions): void {
     variant,
     era,
     view,
+    lang = 'en',
     now,
     elapsedSinceMount,
     commandPulseAt = 0,
@@ -419,6 +429,7 @@ export function renderMenuGameStage(opts: MenuStageRenderOptions): void {
     dispatchProgress: getDispatch('blue'),
     alpha: genAlpha,
     now,
+    lang,
   });
 
   drawSingleGeneral(ctx, rightGenX, genStandY, genScale, 'red', era, {
@@ -427,6 +438,7 @@ export function renderMenuGameStage(opts: MenuStageRenderOptions): void {
     dispatchProgress: getDispatch('red'),
     alpha: genAlpha,
     now,
+    lang,
   });
 
   // 5. Soft Ambient Embers

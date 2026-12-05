@@ -5,6 +5,7 @@ import type {
   CellState,
   Coord,
   DeploymentEffect,
+  Language,
   Player,
   TerritoryPolygon,
 } from '../types/game';
@@ -56,6 +57,7 @@ export interface RenderBoardParams {
   camera: BoardCamera;
   view: BoardView;
   era?: BoardEra;
+  lang?: Language;
   tilt?: TiltConfig;
   now: number;
 }
@@ -1359,6 +1361,7 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     camera,
     view,
     era = 'modern',
+    lang = 'en',
     tilt = DEFAULT_TILT,
     now,
   } = params;
@@ -1408,6 +1411,7 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     layout,
     view,
     era,
+    lang,
     activePlayer,
     territories,
     effects,

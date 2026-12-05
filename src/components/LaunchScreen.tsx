@@ -1,21 +1,29 @@
 import React, { useEffect } from 'react';
 import { Crosshair, Play, Star } from 'lucide-react';
-import type { BoardEra } from '../types/game';
+import { getTranslations } from '../i18n/translations';
+import type { BoardEra, Language } from '../types/game';
 import { MenuStageBackdrop } from './MenuStageBackdrop';
 
 interface LaunchScreenProps {
   era?: BoardEra;
-  onComplete: () => void;
+  lang?: Language;
+  onComplete: (fromUserGesture?: boolean) => void;
 }
 
-export const LaunchScreen: React.FC<LaunchScreenProps> = ({ era = 'modern', onComplete }) => {
+export const LaunchScreen: React.FC<LaunchScreenProps> = ({
+  era = 'modern',
+  lang = 'en',
+  onComplete,
+}) => {
+  const t = getTranslations(lang);
+
   useEffect(() => {
     const autoTimer = window.setTimeout(() => {
-      onComplete();
+      onComplete(false);
     }, 4800);
 
     const handleKey = () => {
-      onComplete();
+      onComplete(true);
     };
 
     window.addEventListener('keydown', handleKey, { once: true });
@@ -27,14 +35,14 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({ era = 'modern', onCo
 
   return (
     <div
-      onClick={onComplete}
+      onClick={() => onComplete(true)}
       role="button"
       tabIndex={0}
-      aria-label="Enter Dot Soldiers Main Menu"
+      aria-label={t.tapToEnter}
       className="relative flex min-h-[100dvh] w-full cursor-pointer flex-col items-center justify-center overflow-hidden bg-[#03060c] px-4 text-slate-100 select-none sm:px-6"
     >
       {/* Live Animated Battlefield Diorama + Opposing Generals */}
-      <MenuStageBackdrop variant="launch" era={era} view="3d" />
+      <MenuStageBackdrop variant="launch" era={era} view="3d" lang={lang} />
       <div className="game-sunburst animate-ds-sunburst pointer-events-none fixed inset-0 z-0 opacity-80" />
       <div className="tactical-scanlines pointer-events-none fixed inset-0 z-0 opacity-50" />
 
@@ -51,14 +59,14 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({ era = 'modern', onCo
         {/* Chiseled Game Logo + Crimson Studio Ribbon */}
         <div className="animate-ds-fade-up flex flex-col items-center" style={{ animationDelay: '120ms' }}>
           <h1 className="game-logo-text text-4xl font-black tracking-[0.08em] text-white uppercase sm:text-6xl">
-            Dot <span className="text-sky-400">Soldiers</span>
+            {t.brandTop} <span className="text-sky-400">{t.brandBottom}</span>
           </h1>
 
           {/* Studio Attribution Ribbon */}
           <div className="mt-2.5 inline-flex items-center gap-2 rounded-full border-2 border-slate-950 bg-gradient-to-b from-rose-500 to-red-700 px-4 py-1 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.38),0_3px_0_#4c0519]">
             <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
             <span className="font-mono text-[11px] font-black tracking-[0.2em] text-amber-100 uppercase">
-              by Soviet Nostalgia
+              {t.studioAttribution}
             </span>
             <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
           </div>
@@ -73,9 +81,9 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({ era = 'modern', onCo
             <div className="animate-ds-progress h-full w-full rounded-full bg-gradient-to-r from-sky-400 via-amber-300 to-lime-400" />
           </div>
 
-          <div className="arcade-btn arcade-gold mt-4 inline-flex items-center gap-2 rounded-full px-7 py-2.5 text-sm font-black tracking-[0.16em] text-slate-950 uppercase">
+          <div className="arcade-btn arcade-gold mt-4 inline-flex items-center gap-2 rounded-full px-7 py-2.5 text-sm font-black tracking-[0.14em] text-slate-950 uppercase">
             <Play className="h-4 w-4 fill-slate-950" />
-            <span>Tap to Enter</span>
+            <span>{t.tapToEnter}</span>
           </div>
         </div>
       </div>

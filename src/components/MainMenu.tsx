@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Crosshair,
   Flame,
+  Languages,
   Layers,
   Link2,
   Music,
@@ -21,7 +22,9 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { TrackInfo } from '../audio/music';
-import type { BoardEra, BoardSize, BoardView, GameMode } from '../types/game';
+import { sfx } from '../audio/sfx';
+import { getTranslations } from '../i18n/translations';
+import type { BoardEra, BoardSize, BoardView, GameMode, Language } from '../types/game';
 import { MenuStageBackdrop } from './MenuStageBackdrop';
 
 interface MainMenuProps {
@@ -29,6 +32,7 @@ interface MainMenuProps {
   selectedMode: GameMode;
   selectedView: BoardView;
   selectedEra: BoardEra;
+  selectedLang: Language;
   soundEnabled: boolean;
   musicEnabled: boolean;
   trackInfo: TrackInfo;
@@ -37,6 +41,7 @@ interface MainMenuProps {
   onSelectMode: (mode: GameMode) => void;
   onSelectView: (view: BoardView) => void;
   onSelectEra: (era: BoardEra) => void;
+  onSelectLang: (lang: Language) => void;
   onToggleSound: () => void;
   onToggleMusic: () => void;
   onNextTrack: () => void;
@@ -48,49 +53,26 @@ interface MainMenuProps {
 type MenuStep = 'mode' | 'difficulty' | 'setup';
 type AIDifficulty = Exclude<GameMode, 'pvp'>;
 
-const AI_DIFFICULTY_OPTIONS: {
+const AI_DIFFICULTY_META: {
   mode: AIDifficulty;
-  title: string;
-  desc: string;
   tone: 'blue' | 'amber' | 'red';
 }[] = [
-  {
-    mode: 'easy',
-    title: 'Easy · Recruit',
-    desc: 'Light patrol AI',
-    tone: 'blue',
-  },
-  {
-    mode: 'tactical',
-    title: 'Tactical · Captain',
-    desc: 'Captures & defense',
-    tone: 'blue',
-  },
-  {
-    mode: 'advanced',
-    title: 'Advanced · Major',
-    desc: '2-move forks & chokes',
-    tone: 'amber',
-  },
-  {
-    mode: 'insane',
-    title: 'Insane · Warlord',
-    desc: 'Ruthless lookahead AI',
-    tone: 'red',
-  },
+  { mode: 'easy', tone: 'blue' },
+  { mode: 'tactical', tone: 'blue' },
+  { mode: 'advanced', tone: 'amber' },
+  { mode: 'insane', tone: 'red' },
 ];
 
 const SIZE_OPTIONS: {
   size: BoardSize;
   label: string;
-  title: string;
 }[] = [
-  { size: 9, label: '9×9', title: 'Blitz' },
-  { size: 13, label: '13×13', title: 'Classic' },
-  { size: 19, label: '19×19', title: 'Tourney' },
-  { size: 25, label: '25×25', title: 'Brigade' },
-  { size: 31, label: '31×31', title: 'Theater' },
-  { size: 39, label: '39×39', title: 'Conquest' },
+  { size: 9, label: '9×9' },
+  { size: 13, label: '13×13' },
+  { size: 19, label: '19×19' },
+  { size: 25, label: '25×25' },
+  { size: 31, label: '31×31' },
+  { size: 39, label: '39×39' },
 ];
 
 export const MainMenu: React.FC<MainMenuProps> = ({
@@ -98,6 +80,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   selectedMode,
   selectedView,
   selectedEra,
+  selectedLang,
   soundEnabled,
   musicEnabled,
   trackInfo,
@@ -106,6 +89,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onSelectMode,
   onSelectView,
   onSelectEra,
+  onSelectLang,
   onToggleSound,
   onToggleMusic,
   onNextTrack,
@@ -113,6 +97,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onCopyShareLink,
   onStartMatch,
 }) => {
+  const t = getTranslations(selectedLang);
   const activeSizeMeta = SIZE_OPTIONS.find((s) => s.size === selectedSize);
   const [commandPulseAt, setCommandPulseAt] = useState(0);
   const [step, setStep] = useState<MenuStep>('mode');
@@ -126,6 +111,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const pulseGeneral = () => setCommandPulseAt(Date.now());
 
   const handleChooseAI = () => {
+    sfx.playUiTap();
     pulseGeneral();
     setMatchType('ai');
     if (selectedMode === 'pvp') {
@@ -135,6 +121,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   };
 
   const handleChoosePvP = () => {
+    sfx.playUiTap();
     pulseGeneral();
     setMatchType('pvp');
     onSelectMode('pvp');
@@ -142,6 +129,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   };
 
   const handleChooseDifficulty = (diff: AIDifficulty) => {
+    sfx.playUiTap();
     pulseGeneral();
     setMatchType('ai');
     setLastAiDifficulty(diff);
@@ -150,14 +138,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   };
 
   const handleStepBack = () => {
+    sfx.playUiTap();
     if (step === 'setup') {
       setStep(matchType === 'ai' ? 'difficulty' : 'mode');
     } else if (step === 'difficulty') {
       setStep('mode');
     }
   };
-
-  const activeDiffMeta = AI_DIFFICULTY_OPTIONS.find((d) => d.mode === selectedMode);
 
   const stepIndex =
     step === 'mode' ? 1 : step === 'difficulty' ? 2 : matchType === 'ai' ? 3 : 2;
@@ -170,6 +157,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         variant="menu"
         era={selectedEra}
         view={selectedView}
+        lang={selectedLang}
         commandPulseAt={commandPulseAt}
       />
       <div className="game-sunburst pointer-events-none fixed inset-0 z-0 opacity-60" />
@@ -179,19 +167,36 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       <div className="relative z-20 mb-1 flex w-full max-w-md items-center justify-end gap-1.5 sm:fixed sm:top-4 sm:right-4 sm:mb-0 sm:w-auto">
         <button
           type="button"
-          onClick={onCopyShareLink}
+          onClick={() => {
+            sfx.playUiTap();
+            onSelectLang(selectedLang === 'en' ? 'ru' : 'en');
+          }}
+          className="arcade-btn arcade-slate flex items-center gap-1 rounded-xl px-2.5 py-1.5 font-mono text-[11px] font-black text-amber-200"
+          title="Switch Language (English / Русский)"
+          aria-label="Toggle Language"
+        >
+          <Languages className="h-3.5 w-3.5 text-sky-300" />
+          <span>{selectedLang === 'ru' ? 'RU' : 'EN'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            sfx.playUiTap();
+            onCopyShareLink();
+          }}
           className="arcade-btn arcade-slate hidden items-center gap-1 rounded-xl px-2.5 py-1.5 font-mono text-[11px] font-bold text-slate-100 sm:flex"
           title="Copy match link"
         >
           {linkCopied ? (
             <>
               <Check className="h-3.5 w-3.5 text-lime-300" />
-              <span className="text-lime-200">COPIED</span>
+              <span className="text-lime-200">{t.copied}</span>
             </>
           ) : (
             <>
               <Link2 className="h-3.5 w-3.5 text-sky-300" />
-              <span>SHARE</span>
+              <span>{t.share}</span>
             </>
           )}
         </button>
@@ -210,14 +215,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             <span className="hidden sm:inline">
               {trackInfo.index + 1}/{trackInfo.total} · {trackInfo.title}
             </span>
-            <span className="sm:hidden">BGM</span>
+            <span className="sm:hidden">{t.bgmShort}</span>
           </button>
           <button
             type="button"
-            onClick={onNextTrack}
+            onClick={() => {
+              sfx.playUiTap();
+              onNextTrack();
+            }}
             className="arcade-btn arcade-slate rounded-xl p-1.5 text-slate-100"
-            aria-label="Next 8-bit track"
-            title="Skip to next 8-bit track"
+            aria-label={t.nextTrackTitle}
+            title={t.nextTrackTitle}
           >
             <SkipForward className="h-3.5 w-3.5" />
           </button>
@@ -229,8 +237,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           className={`arcade-btn rounded-xl p-1.5 ${
             soundEnabled ? 'arcade-amber text-slate-950' : 'arcade-slate text-slate-400'
           }`}
-          aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
-          title={soundEnabled ? 'SFX On' : 'SFX Muted'}
+          aria-label={soundEnabled ? t.sfxOn : t.sfxMuted}
+          title={soundEnabled ? t.sfxOn : t.sfxMuted}
         >
           {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
         </button>
@@ -245,14 +253,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               <Crosshair className="h-5 w-5 stroke-[2.5] text-slate-950" />
             </div>
             <h1 className="game-logo-text text-3xl font-black tracking-[0.06em] text-white uppercase sm:text-4xl">
-              Dot <span className="text-sky-400">Soldiers</span>
+              {t.brandTop} <span className="text-sky-400">{t.brandBottom}</span>
             </h1>
           </div>
 
           <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border-2 border-slate-950 bg-gradient-to-b from-rose-500 to-red-700 px-3 py-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_2px_0_#4c0519]">
             <Star className="h-2.5 w-2.5 fill-amber-300 text-amber-300" />
             <span className="font-mono text-[9.5px] font-black tracking-[0.2em] text-amber-100 uppercase">
-              Soviet Nostalgia
+              {t.studioShort}
             </span>
             <Star className="h-2.5 w-2.5 fill-amber-300 text-amber-300" />
           </div>
@@ -270,15 +278,15 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   className="arcade-btn arcade-slate flex items-center gap-1 rounded-xl px-2.5 py-1 font-mono text-[10px] font-black text-white uppercase"
                 >
                   <ArrowLeft className="h-3 w-3 text-sky-300" />
-                  <span>Back</span>
+                  <span>{t.back}</span>
                 </button>
               )}
               <span className="font-mono text-xs font-black tracking-wider text-amber-300 uppercase">
                 {step === 'mode'
-                  ? '1 · Select Game Mode'
+                  ? t.step1Title
                   : step === 'difficulty'
-                    ? '2 · AI Difficulty'
-                    : `${stepIndex} · Battlefield Setup`}
+                    ? t.step2Title
+                    : t.stepSetupTitle(stepIndex)}
               </span>
             </div>
 
@@ -321,10 +329,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   </div>
                   <div className="leading-tight">
                     <span className="block text-sm font-black tracking-wide text-white uppercase drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)] sm:text-base">
-                      Single Player · vs AI
+                      {t.singlePlayerTitle}
                     </span>
                     <span className="block text-[11px] font-semibold text-white/85">
-                      Choose AI commander difficulty
+                      {t.singlePlayerDesc}
                     </span>
                   </div>
                 </div>
@@ -346,10 +354,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   </div>
                   <div className="leading-tight">
                     <span className="block text-sm font-black tracking-wide text-white uppercase drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)] sm:text-base">
-                      Pass &amp; Play · 2P
+                      {t.passAndPlayTitle}
                     </span>
                     <span className="block text-[11px] font-semibold text-white/85">
-                      2 commanders on one screen
+                      {t.passAndPlayDesc}
                     </span>
                   </div>
                 </div>
@@ -359,12 +367,15 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               <div className="flex items-center justify-between gap-2 pt-1.5">
                 <button
                   type="button"
-                  onClick={onOpenRules}
+                  onClick={() => {
+                    sfx.playUiTap();
+                    onOpenRules();
+                  }}
                   className="arcade-btn arcade-slate flex w-full items-center justify-center gap-1.5 rounded-2xl px-4 py-2 font-mono text-xs font-black tracking-wider text-amber-200 uppercase"
-                  title="Rules & Field Manual"
+                  title={t.fieldManualAndRules}
                 >
                   <BookOpen className="h-4 w-4 text-amber-300" />
-                  <span>Field Manual &amp; Rules</span>
+                  <span>{t.fieldManualAndRules}</span>
                 </button>
               </div>
             </div>
@@ -373,8 +384,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           {/* STEP 2: AI DIFFICULTY */}
           {step === 'difficulty' && (
             <div className="space-y-2">
-              {AI_DIFFICULTY_OPTIONS.map((opt) => {
+              {AI_DIFFICULTY_META.map((opt) => {
                 const active = selectedMode === opt.mode;
+                const meta = t.difficulties[opt.mode];
                 const colorClass = active
                   ? opt.tone === 'amber'
                     ? 'arcade-amber ring-2 ring-amber-200/90'
@@ -419,14 +431,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                               : 'text-slate-950'
                           }`}
                         >
-                          {opt.title}
+                          {meta.title}
                         </span>
                         <span
                           className={`block text-[10.5px] font-semibold ${
                             isLightText ? 'text-white/80' : 'text-slate-900/80'
                           }`}
                         >
-                          {opt.desc}
+                          {meta.desc}
                         </span>
                       </div>
                     </div>
@@ -446,30 +458,33 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             <div className="space-y-3">
               {/* Chosen Matchup Pill Summary */}
               <div className="flex items-center justify-between rounded-2xl border border-cyan-300/25 bg-slate-950/55 px-3 py-1.5 font-mono text-[10.5px]">
-                <span className="font-bold text-slate-300 uppercase">Commander</span>
+                <span className="font-bold text-slate-300 uppercase">{t.commander}</span>
                 <span className="font-black text-sky-300 uppercase">
                   {selectedMode === 'pvp'
-                    ? 'Pass & Play (2P)'
-                    : `vs AI · ${activeDiffMeta?.title ?? selectedMode}`}
+                    ? t.passAndPlayShort
+                    : `${t.vsAiPrefix} · ${t.difficulties[selectedMode].title}`}
                 </span>
               </div>
 
               {/* Grid Size */}
               <div>
                 <div className="mb-1 flex items-center justify-between px-1 font-mono text-[10px] font-bold tracking-wider uppercase">
-                  <span className="text-slate-200">Grid Size</span>
+                  <span className="text-slate-200">{t.gridSize}</span>
                   <span className="rounded-full bg-slate-950/60 px-2 py-0.5 text-amber-300">
-                    {activeSizeMeta?.label} · {activeSizeMeta?.title}
+                    {activeSizeMeta?.label} · {t.sizeTitles[selectedSize]}
                   </span>
                 </div>
-                <div className="grid grid-cols-6 gap-1.5" role="group" aria-label="Battlefield Size">
+                <div className="grid grid-cols-6 gap-1.5" role="group" aria-label={t.gridSize}>
                   {SIZE_OPTIONS.map((opt) => {
                     const active = selectedSize === opt.size;
                     return (
                       <button
                         key={opt.size}
                         type="button"
-                        onClick={() => onSelectSize(opt.size)}
+                        onClick={() => {
+                          sfx.playUiTap();
+                          onSelectSize(opt.size);
+                        }}
                         className={`arcade-btn rounded-xl py-1.5 font-mono text-[11px] font-black ${
                           active
                             ? 'arcade-amber text-slate-950'
@@ -487,12 +502,15 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <span className="block px-1 font-mono text-[9.5px] font-bold tracking-wider text-slate-300 uppercase">
-                    View
+                    {t.view}
                   </span>
                   <div className="grid grid-cols-2 gap-1">
                     <button
                       type="button"
-                      onClick={() => onSelectView('2d')}
+                      onClick={() => {
+                        sfx.playUiTap();
+                        onSelectView('2d');
+                      }}
                       className={`arcade-btn flex items-center justify-center gap-1 rounded-xl py-1.5 font-mono text-[10px] font-black uppercase ${
                         selectedView === '2d'
                           ? 'arcade-blue text-white'
@@ -504,7 +522,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onSelectView('3d')}
+                      onClick={() => {
+                        sfx.playUiTap();
+                        onSelectView('3d');
+                      }}
                       className={`arcade-btn flex items-center justify-center gap-1 rounded-xl py-1.5 font-mono text-[10px] font-black uppercase ${
                         selectedView === '3d'
                           ? 'arcade-amber text-slate-950'
@@ -519,12 +540,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
                 <div className="space-y-1">
                   <span className="block px-1 font-mono text-[9.5px] font-bold tracking-wider text-slate-300 uppercase">
-                    Troop Era
+                    {t.troopEra}
                   </span>
                   <div className="grid grid-cols-2 gap-1">
                     <button
                       type="button"
                       onClick={() => {
+                        sfx.playUiTap();
                         pulseGeneral();
                         onSelectEra('modern');
                       }}
@@ -535,11 +557,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       }`}
                     >
                       <Crosshair className="h-3 w-3" />
-                      <span>Modern</span>
+                      <span>{t.eraModernShort}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => {
+                        sfx.playUiTap();
                         pulseGeneral();
                         onSelectEra('classic');
                       }}
@@ -550,7 +573,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       }`}
                     >
                       <Shield className="h-3 w-3" />
-                      <span>17–18c</span>
+                      <span>{t.eraClassicShort}</span>
                     </button>
                   </div>
                 </div>
@@ -564,17 +587,20 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   className="arcade-btn arcade-gold flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-3 text-sm font-black tracking-[0.1em] text-slate-950 uppercase sm:px-6 sm:text-base sm:tracking-[0.14em]"
                 >
                   <Play className="h-4 w-4 shrink-0 fill-slate-950 sm:h-5 sm:w-5" />
-                  <span>Start Battle!</span>
+                  <span>{t.startBattle}</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={onOpenRules}
+                  onClick={() => {
+                    sfx.playUiTap();
+                    onOpenRules();
+                  }}
                   className="arcade-btn arcade-slate flex items-center justify-center gap-1.5 rounded-2xl px-4 py-3 font-mono text-xs font-black tracking-wider text-amber-200 uppercase"
-                  title="Rules & Field Manual"
+                  title={t.fieldManualAndRules}
                 >
                   <BookOpen className="h-4 w-4 text-amber-300" />
-                  <span>Rules</span>
+                  <span>{t.rules}</span>
                 </button>
               </div>
             </div>

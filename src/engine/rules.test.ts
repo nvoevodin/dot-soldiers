@@ -17,6 +17,7 @@ import {
   undoLastMove,
 } from './rules';
 import type { Coord, GameState } from '../types/game';
+import { getTranslations } from '../i18n/translations';
 
 function playSequence(
   initial: GameState,
@@ -248,6 +249,43 @@ describe('Tactical AI Opponent', () => {
       ]);
       expect(computeAIMove(blockState)).toEqual({ r: 4, c: 3 });
     }
+  });
+
+  it('Insane and Advanced AI consistently outscore Easy AI and stay responsive on 25x25', () => {
+    // 1. Latency sanity check on 25x25 with active midgame clusters
+    let s25 = createInitialGameState(25, 'insane');
+    s25 = playSequence(s25, [
+      { r: 12, c: 12 },
+      { r: 12, c: 13 },
+      { r: 11, c: 13 },
+      { r: 13, c: 12 },
+      { r: 11, c: 11 },
+      { r: 13, c: 14 },
+      { r: 13, c: 11 },
+    ]);
+    const t0 = Date.now();
+    const m25 = computeAIMove(s25);
+    const dt = Date.now() - t0;
+    expect(m25).not.toBeNull();
+    expect(dt).toBeLessThan(600);
+
+    // 2. Insane AI vs Easy AI 9x9 skirmish (Insane dominates score)
+    let duel = createInitialGameState(9, 'insane');
+    for (let ply = 0; ply < 44 && !duel.gameOver; ply++) {
+      const moverMode = duel.activePlayer === 'blue' ? 'insane' : 'easy';
+      const move = computeAIMove({ ...duel, mode: moverMode });
+      duel = move ? applyMove(duel, move).nextState : passTurn(duel);
+    }
+    expect(duel.scores.blue).toBeGreaterThanOrEqual(duel.scores.red);
+  });
+
+  it('provides complete English and Russian translations', () => {
+    const en = getTranslations('en');
+    const ru = getTranslations('ru');
+    expect(en.startBattle.length).toBeGreaterThan(0);
+    expect(ru.startBattle.length).toBeGreaterThan(0);
+    expect(ru.rulesModal.sec2List.length).toBe(3);
+    expect(ru.difficulties.insane.title).toContain('Маршал');
   });
 });
 

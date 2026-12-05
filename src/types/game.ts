@@ -8,6 +8,8 @@ export type BoardView = '2d' | '3d';
 
 export type BoardEra = 'modern' | 'classic';
 
+export type Language = 'en' | 'ru';
+
 export interface Coord {
   r: number;
   c: number;

@@ -2,6 +2,7 @@ import type {
   BoardEra,
   BoardView,
   DeploymentEffect,
+  Language,
   Player,
   TerritoryPolygon,
 } from '../types/game';
@@ -17,6 +18,7 @@ interface GeneralRenderOptions {
   layout: BoardLayout;
   view: BoardView;
   era: BoardEra;
+  lang?: Language;
   activePlayer: Player;
   territories: TerritoryPolygon[];
   effects: DeploymentEffect[];
@@ -220,9 +222,10 @@ export function drawSingleGeneral(
     dispatchProgress: number | null;
     alpha: number;
     now: number;
+    lang?: Language;
   }
 ): void {
-  const { isActiveTurn, justCaptured, dispatchProgress, alpha, now } = options;
+  const { isActiveTurn, justCaptured, dispatchProgress, alpha, now, lang = 'en' } = options;
   const pal = GENERAL_PALETTES[player];
   const facing = player === 'blue' ? 1 : -1;
   const phase = player === 'blue' ? 0 : 1.7;
@@ -398,17 +401,23 @@ export function drawSingleGeneral(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = isActiveTurn ? pal.bright : 'rgba(148, 163, 184, 0.68)';
-  ctx.fillText(
-    era === 'classic'
-      ? player === 'blue'
-        ? 'MARSHAL BLUE'
-        : 'MARSHAL RED'
-      : player === 'blue'
-        ? 'GEN. BLUE'
-        : 'GEN. RED',
-    0,
-    plinthY + 21
-  );
+  const rankLabel =
+    lang === 'ru'
+      ? era === 'classic'
+        ? player === 'blue'
+          ? 'МАРШАЛ СИНИХ'
+          : 'МАРШАЛ КРАСНЫХ'
+        : player === 'blue'
+          ? 'ГЕН. СИНИХ'
+          : 'ГЕН. КРАСНЫХ'
+      : era === 'classic'
+        ? player === 'blue'
+          ? 'MARSHAL BLUE'
+          : 'MARSHAL RED'
+        : player === 'blue'
+          ? 'GEN. BLUE'
+          : 'GEN. RED';
+  ctx.fillText(rankLabel, 0, plinthY + 21);
 
   ctx.restore();
 }
@@ -418,7 +427,7 @@ export function drawSingleGeneral(
  * whenever horizontal viewport space permits.
  */
 export function drawBattlefieldGenerals(opts: GeneralRenderOptions): void {
-  const { ctx, width, height, layout, view, era, activePlayer, territories, effects, now } = opts;
+  const { ctx, width, height, layout, view, era, lang = 'en', activePlayer, territories, effects, now } = opts;
 
   const geom = getGeneralFlankGeometry(width, height, view);
   if (!geom.visible) {
@@ -462,6 +471,7 @@ export function drawBattlefieldGenerals(opts: GeneralRenderOptions): void {
     dispatchProgress: getDispatchProgress('blue'),
     alpha: leftAlpha,
     now,
+    lang,
   });
 
   drawSingleGeneral(ctx, geom.rightX, geom.standY, geom.scale, 'red', era, {
@@ -470,5 +480,6 @@ export function drawBattlefieldGenerals(opts: GeneralRenderOptions): void {
     dispatchProgress: getDispatchProgress('red'),
     alpha: rightAlpha,
     now,
+    lang,
   });
 }

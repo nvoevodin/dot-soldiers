@@ -1,11 +1,12 @@
 import React, { useEffect, useRef } from 'react';
 import { renderMenuGameStage } from '../canvas/drawMenuDiorama';
-import type { BoardEra, BoardView } from '../types/game';
+import type { BoardEra, BoardView, Language } from '../types/game';
 
 interface MenuStageBackdropProps {
   variant: 'launch' | 'menu';
   era: BoardEra;
   view: BoardView;
+  lang?: Language;
   commandPulseAt?: number;
 }
 
@@ -13,11 +14,12 @@ export const MenuStageBackdrop: React.FC<MenuStageBackdropProps> = ({
   variant,
   era,
   view,
+  lang = 'en',
   commandPulseAt = 0,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const propsRef = useRef({ variant, era, view, commandPulseAt });
-  propsRef.current = { variant, era, view, commandPulseAt };
+  const propsRef = useRef({ variant, era, view, lang, commandPulseAt });
+  propsRef.current = { variant, era, view, lang, commandPulseAt };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -56,6 +58,7 @@ export const MenuStageBackdrop: React.FC<MenuStageBackdropProps> = ({
           variant: cur.variant,
           era: cur.era,
           view: cur.view,
+          lang: cur.lang,
           now,
           elapsedSinceMount: now - mountTime,
           commandPulseAt: cur.commandPulseAt,
