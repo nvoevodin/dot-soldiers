@@ -11,7 +11,7 @@ interface LaunchScreenProps {
 }
 
 export const LaunchScreen: React.FC<LaunchScreenProps> = ({
-  era = 'modern',
+  era = 'classic',
   lang = 'en',
   onComplete,
 }) => {

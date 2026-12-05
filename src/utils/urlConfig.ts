@@ -32,13 +32,13 @@ export function parseUrlConfig(search = window.location.search): UrlMatchConfig 
 
   const board: BoardSize = VALID_BOARDS.includes(rawBoard as BoardSize)
     ? (rawBoard as BoardSize)
-    : 25;
+    : 39;
   const mode: GameMode =
     rawMode && VALID_MODES.includes(rawMode) ? rawMode : 'tactical';
   const view: BoardView =
     rawView && VALID_VIEWS.includes(rawView) ? rawView : '3d';
   const era: BoardEra =
-    rawEra && VALID_ERAS.includes(rawEra) ? rawEra : 'modern';
+    rawEra && VALID_ERAS.includes(rawEra) ? rawEra : 'classic';
 
   let savedLang: Language | null = null;
   try {
@@ -69,8 +69,8 @@ export function syncUrlConfig(
   } else {
     url.searchParams.delete('view');
   }
-  if (era === 'classic') {
-    url.searchParams.set('era', 'classic');
+  if (era === 'modern') {
+    url.searchParams.set('era', 'modern');
   } else {
     url.searchParams.delete('era');
   }

@@ -276,9 +276,8 @@ export function getMaxZoom(size: BoardSize): number {
   return Math.max(1, (size - 1) / 8);
 }
 
-export function getDefaultZoom(size: BoardSize): number {
-  if (size <= 25) return 1;
-  return Math.min(getMaxZoom(size), (size - 1) / 16);
+export function getDefaultZoom(_size: BoardSize): number {
+  return 1;
 }
 
 export function clampCamera(
@@ -1445,7 +1444,7 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     canInteract,
     camera,
     view,
-    era = 'modern',
+    era = 'classic',
     lang = 'en',
     tilt = DEFAULT_TILT,
     now,
