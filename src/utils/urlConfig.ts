@@ -21,11 +21,11 @@ export function parseUrlConfig(search = window.location.search): UrlMatchConfig 
 
   const board: BoardSize = VALID_BOARDS.includes(rawBoard as BoardSize)
     ? (rawBoard as BoardSize)
-    : 13;
+    : 25;
   const mode: GameMode =
     rawMode && VALID_MODES.includes(rawMode) ? rawMode : 'tactical';
   const view: BoardView =
-    rawView && VALID_VIEWS.includes(rawView) ? rawView : '2d';
+    rawView && VALID_VIEWS.includes(rawView) ? rawView : '3d';
   const era: BoardEra =
     rawEra && VALID_ERAS.includes(rawEra) ? rawEra : 'modern';
 
@@ -41,8 +41,8 @@ export function syncUrlConfig(
   const url = new URL(window.location.href);
   url.searchParams.set('board', String(board));
   url.searchParams.set('mode', mode);
-  if (view === '3d') {
-    url.searchParams.set('view', '3d');
+  if (view === '2d') {
+    url.searchParams.set('view', '2d');
   } else {
     url.searchParams.delete('view');
   }

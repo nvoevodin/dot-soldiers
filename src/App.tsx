@@ -291,7 +291,7 @@ export default function App() {
   useEffect(() => {
     if (!isAITurn) return;
 
-    const delayMs = 820;
+    const delayMs = 580;
     const timer = window.setTimeout(() => {
       const aiMove = computeAIMove(gameState);
       if (aiMove) {

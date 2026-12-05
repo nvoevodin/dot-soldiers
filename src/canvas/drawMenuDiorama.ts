@@ -1,10 +1,11 @@
 import { applyMove, createInitialGameState, isActiveSoldier } from '../engine/rules';
-import type { BoardEra, BoardView, Coord, DeploymentEffect, Player } from '../types/game';
+import type { BoardEra, BoardView, Coord, DeploymentEffect, GameState, Player } from '../types/game';
 import {
   computeBoardLayout,
   DEFAULT_TILT,
   draw3DCommandTableSlab,
   drawBattlefieldGroundTerrain,
+  drawEmergingSoldierUnit,
   drawRealisticSoldierUnit,
   gridToPixel,
   projectPoint,
@@ -23,14 +24,45 @@ const SCRIPT_MOVES: Coord[] = [
   { r: 6, c: 6 }, // Red flank
   { r: 5, c: 4 }, // Blue
   { r: 2, c: 6 }, // Red flank
-  { r: 5, c: 5 }, // Blue -> seals perimeter & captures (4,4) + (4,5)!
+  { r: 5, c: 5 }, // Blue -> seals perimeter & captures (4,4) + (4,5)
   { r: 6, c: 2 }, // Red flank
   { r: 2, c: 4 }, // Blue
   { r: 5, c: 2 }, // Red
 ];
 
-const MOVE_INTERVAL_MS = 780;
-const HOLD_TAIL_MS = 3200;
+interface ScriptKeyframe {
+  state: GameState;
+  moveCoord: Coord;
+  mover: Player;
+  isCapture: boolean;
+  territoryTimestamps: number[];
+}
+
+// Precompute once at module load so menu/launch 60fps animation runs zero flood-fills per frame
+const PRECOMPUTED_FRAMES: ScriptKeyframe[] = (() => {
+  const frames: ScriptKeyframe[] = [];
+  let cur = createInitialGameState(9, 'pvp');
+  for (let i = 0; i < SCRIPT_MOVES.length; i++) {
+    const coord = SCRIPT_MOVES[i];
+    const mover = cur.activePlayer;
+    const res = applyMove(cur, coord, i * 1000);
+    if (res.valid) {
+      cur = res.nextState;
+      frames.push({
+        state: cur,
+        moveCoord: coord,
+        mover,
+        isCapture: res.capture.capturedCount > 0 || res.capture.liberatedCount > 0,
+        territoryTimestamps: cur.territories.map((t) => t.createdAtTime),
+      });
+    }
+  }
+  return frames;
+})();
+
+const MOVE_INTERVAL_MS = 820;
+const HOLD_TAIL_MS = 3000;
+const FADE_TAIL_MS = 650;
 const CYCLE_DURATION_MS = SCRIPT_MOVES.length * MOVE_INTERVAL_MS + HOLD_TAIL_MS;
 
 export interface MenuStageRenderOptions {
@@ -46,10 +78,10 @@ export interface MenuStageRenderOptions {
 }
 
 /**
- * Renders the animated game backdrop shared by LaunchScreen and MainMenu:
- * - Atmospheric ambient battle embers & subtle horizon grid
- * - Live choreographed 9x9 tactical command table with realistic ground terrain & spin-up soldier flights
- * - Full-body realistic flanking Generals (Blue on left, Red on right) standing watch & dispatching units
+ * Renders the smooth animated game backdrop shared by LaunchScreen and MainMenu:
+ * - Atmospheric ambient battle embers
+ * - Pre-choreographed 9x9 tactical Low-3D command table with realistic ground terrain & emerging soldiers
+ * - Smoothly breathing flanking Generals (Blue on left, Red on right)
  */
 export function renderMenuGameStage(opts: MenuStageRenderOptions): void {
   const {
@@ -81,61 +113,78 @@ export function renderMenuGameStage(opts: MenuStageRenderOptions): void {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
 
-  // Soft dual-team flanking ambient glows behind each General
-  const blueGlow = ctx.createRadialGradient(width * 0.16, height * 0.54, 10, width * 0.16, height * 0.54, width * 0.28);
+  // Subtle flanking halos
+  const blueGlow = ctx.createRadialGradient(
+    width * 0.14,
+    height * 0.54,
+    10,
+    width * 0.14,
+    height * 0.54,
+    width * 0.26
+  );
   blueGlow.addColorStop(0, 'rgba(56, 189, 248, 0.16)');
   blueGlow.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = blueGlow;
   ctx.fillRect(0, 0, width, height);
 
-  const redGlow = ctx.createRadialGradient(width * 0.84, height * 0.54, 10, width * 0.84, height * 0.54, width * 0.28);
+  const redGlow = ctx.createRadialGradient(
+    width * 0.86,
+    height * 0.54,
+    10,
+    width * 0.86,
+    height * 0.54,
+    width * 0.26
+  );
   redGlow.addColorStop(0, 'rgba(244, 63, 94, 0.16)');
   redGlow.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = redGlow;
   ctx.fillRect(0, 0, width, height);
 
-  // 2. Choreographed Live Skirmish State on a 9x9 Command Table
+  // 2. Look Up Precomputed Skirmish Frame
   const cycleMs = elapsedSinceMount % CYCLE_DURATION_MS;
-  const moveStepCount = Math.min(
-    SCRIPT_MOVES.length,
-    Math.floor(cycleMs / MOVE_INTERVAL_MS) + 1
-  );
-
-  let state = createInitialGameState(9, 'pvp');
-  const effects: DeploymentEffect[] = [];
   const cycleOriginNow = now - cycleMs;
+  const activeStepIdx = Math.min(
+    PRECOMPUTED_FRAMES.length - 1,
+    Math.floor(cycleMs / MOVE_INTERVAL_MS)
+  );
+  const frame = PRECOMPUTED_FRAMES[activeStepIdx];
+  const state = frame.state;
 
-  for (let i = 0; i < moveStepCount; i++) {
+  const fadeOutStart = CYCLE_DURATION_MS - FADE_TAIL_MS;
+  const loopUnitAlpha =
+    cycleMs > fadeOutStart ? Math.max(0, 1 - (cycleMs - fadeOutStart) / FADE_TAIL_MS) : 1;
+
+  const effects: DeploymentEffect[] = [];
+  for (let i = Math.max(0, activeStepIdx - 3); i <= activeStepIdx; i++) {
     const moveStartedAt = cycleOriginNow + i * MOVE_INTERVAL_MS;
-    const coord = SCRIPT_MOVES[i];
-    const mover = state.activePlayer;
-    const res = applyMove(state, coord, moveStartedAt);
-    if (res.valid) {
-      state = res.nextState;
-      const isCapture = res.capture.capturedCount > 0 || res.capture.liberatedCount > 0;
-      if (now - moveStartedAt < 2200) {
-        effects.push({ coord, player: mover, startedAt: moveStartedAt, isCapture });
-      }
+    if (now - moveStartedAt < 2200) {
+      const f = PRECOMPUTED_FRAMES[i];
+      effects.push({
+        coord: f.moveCoord,
+        player: f.mover,
+        startedAt: moveStartedAt,
+        isCapture: f.isCapture,
+      });
     }
   }
 
-  // Slowly breathe the camera yaw subtly so the tilted battlefield table feels alive
-  const yawDrift = Math.sin(now * 0.00042) * 5.5;
-  const stageTilt = {
-    pitchDeg: variant === 'launch' ? 42 : 40,
-    yawDeg: (view === '3d' ? DEFAULT_TILT.yawDeg : 10) + yawDrift,
-  };
+  // Smooth Low-3D camera framing
+  const yawDrift = Math.sin(now * 0.00024) * 4.2;
   const stageView: BoardView = variant === 'launch' ? '3d' : view;
+  const stageTilt = {
+    pitchDeg: DEFAULT_TILT.pitchDeg,
+    yawDeg: DEFAULT_TILT.yawDeg + yawDrift,
+  };
 
-  // Position mini command table cleanly in viewport
+  // Size board generously so it spreads visibly around & behind the translucent menu
   const boardDim =
     variant === 'launch'
-      ? Math.min(width * 0.72, height * 0.76)
-      : Math.min(width * 0.84, height * 0.86);
+      ? Math.min(width * 0.78, height * 0.82)
+      : Math.min(width * 0.88, height * 0.94);
   const layout = computeBoardLayout(width, height, 9, {
     zoom: boardDim / Math.max(200, Math.min(width, height) * 0.884),
     panX: 0,
-    panY: variant === 'launch' ? height * 0.1 : 0,
+    panY: variant === 'launch' ? height * 0.08 : 0,
   });
 
   const proj = (fx: number, fy: number) =>
@@ -144,58 +193,34 @@ export function renderMenuGameStage(opts: MenuStageRenderOptions): void {
     const flat = gridToPixel(c, layout);
     return proj(flat.x, flat.y);
   };
+  const pitchCos = Math.cos(stageTilt.pitchDeg * (Math.PI / 180));
 
-  // Compute flanking General positions (always visible on wide, tucked gracefully on mobile)
+  // Flanking General geometry
   const isCompact = width < 760;
-  const leftGenX = isCompact ? width * 0.14 : Math.max(105, Math.min(width * 0.16, 230));
-  const rightGenX = isCompact ? width * 0.86 : width - Math.max(105, Math.min(width * 0.16, 230));
+  const leftGenX = isCompact ? width * 0.14 : Math.max(96, Math.min(width * 0.14, 210));
+  const rightGenX = isCompact ? width * 0.86 : width - Math.max(96, Math.min(width * 0.14, 210));
   const genStandY =
     variant === 'launch'
       ? isCompact
         ? height * 0.76
         : height * 0.56
-      : height * 0.55;
+      : height * 0.54;
   const genScale = isCompact
-    ? Math.max(0.55, Math.min(0.85, width / 560))
-    : Math.max(0.92, Math.min(1.52, width / 880));
+    ? Math.max(0.55, Math.min(0.84, width / 560))
+    : Math.max(0.92, Math.min(1.48, width / 880));
 
-  const getLaunchAnchor = (player: Player) => ({
-    x: (player === 'blue' ? leftGenX : rightGenX) + (player === 'blue' ? 30 : -30) * genScale,
-    y: genStandY - (player === 'blue' ? 34 : 18) * genScale,
-  });
-
-  // 3. Draw Miniature Battlefield Board Under UI
+  // 3. Render Live Battlefield Surface & Skirmish
   ctx.save();
-  ctx.globalAlpha = variant === 'launch' ? 0.86 : 0.44;
+  ctx.globalAlpha = variant === 'launch' ? 0.94 : 0.86;
 
   if (stageView === '3d') {
     draw3DCommandTableSlab(ctx, width, height, layout, stageTilt);
   }
   drawBattlefieldGroundTerrain(ctx, layout, stageView, era, proj);
 
-  // Territories
-  for (const territory of state.territories) {
-    if (territory.perimeter.length < 3) continue;
-    const palette = TEAM_COLORS[territory.owner];
-    ctx.save();
-    ctx.beginPath();
-    territory.perimeter.forEach((p, idx) => {
-      const pt = projCoord(p);
-      if (idx === 0) ctx.moveTo(pt.x, pt.y);
-      else ctx.lineTo(pt.x, pt.y);
-    });
-    ctx.closePath();
-    ctx.fillStyle = palette.fillAlpha;
-    ctx.fill();
-    ctx.strokeStyle = palette.borderAlpha;
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.restore();
-  }
-
   // Grid lines
   ctx.save();
-  ctx.strokeStyle = 'rgba(186, 204, 224, 0.24)';
+  ctx.strokeStyle = 'rgba(186, 204, 224, 0.25)';
   ctx.lineWidth = 1;
   for (let i = 0; i < 9; i++) {
     const fy = layout.originY + i * layout.step;
@@ -215,6 +240,29 @@ export function renderMenuGameStage(opts: MenuStageRenderOptions): void {
     ctx.stroke();
   }
   ctx.restore();
+
+  // Fading territories & soldiers near end of loop so cycle restarts effortlessly
+  ctx.save();
+  ctx.globalAlpha *= loopUnitAlpha;
+
+  for (const territory of state.territories) {
+    if (territory.perimeter.length < 3) continue;
+    const palette = TEAM_COLORS[territory.owner];
+    ctx.save();
+    ctx.beginPath();
+    territory.perimeter.forEach((p, idx) => {
+      const pt = projCoord(p);
+      if (idx === 0) ctx.moveTo(pt.x, pt.y);
+      else ctx.lineTo(pt.x, pt.y);
+    });
+    ctx.closePath();
+    ctx.fillStyle = palette.fillAlpha;
+    ctx.fill();
+    ctx.strokeStyle = palette.borderAlpha;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // 8-Way Tactical Links
   const dirs = [
@@ -248,15 +296,15 @@ export function renderMenuGameStage(opts: MenuStageRenderOptions): void {
   }
   ctx.restore();
 
-  // Settled & Captured Diorama Soldiers
+  // Soldiers (emerging from underground on deployment, or standing guard)
   const effectByKey = new Map<string, DeploymentEffect>();
   for (const eff of effects) effectByKey.set(`${eff.coord.r},${eff.coord.c}`, eff);
-  const captureTimeByKey = new Map<string, number>();
+  const captureStepByKey = new Map<string, number>();
   for (const t of state.territories) {
-    for (const c of t.cells) captureTimeByKey.set(`${c.r},${c.c}`, t.createdAtTime);
+    const capStepIdx = Math.round(t.createdAtTime / 1000);
+    for (const c of t.cells) captureStepByKey.set(`${c.r},${c.c}`, capStepIdx);
   }
 
-  const inFlight: DeploymentEffect[] = [];
   const soldiersToDraw: { r: number; c: number; y: number }[] = [];
   for (let r = 0; r < 9; r++) {
     for (let c = 0; c < 9; c++) {
@@ -270,23 +318,41 @@ export function renderMenuGameStage(opts: MenuStageRenderOptions): void {
   for (const { r, c } of soldiersToDraw) {
     const cell = state.grid[r][c];
     if (!cell.soldier) continue;
-    const eff = effectByKey.get(`${r},${c}`);
-    if (eff && now - eff.startedAt >= 0 && now - eff.startedAt < DISPATCH_FLIGHT_MS) {
-      inFlight.push(eff);
-      continue;
-    }
+    const key = `${r},${c}`;
+    const eff = effectByKey.get(key);
     const pt = projCoord({ r, c });
+    const radius = Math.max(8, layout.unitRadius * pt.scale);
+
+    if (eff) {
+      const dt = now - eff.startedAt;
+      if (dt >= 0 && dt < DISPATCH_FLIGHT_MS) {
+        drawEmergingSoldierUnit(
+          ctx,
+          pt.x,
+          pt.y,
+          radius,
+          eff.player,
+          stageView,
+          era,
+          dt / DISPATCH_FLIGHT_MS,
+          pitchCos
+        );
+        continue;
+      }
+    }
+
     const surrendered = cell.capturedBy !== null;
-    const capT = captureTimeByKey.get(`${r},${c}`);
+    const capStep = captureStepByKey.get(key);
+    const capStartedAt = capStep !== undefined ? cycleOriginNow + capStep * MOVE_INTERVAL_MS : undefined;
     const surrenderProgress =
-      surrendered && capT !== undefined
-        ? Math.max(0, Math.min(1, (now - capT - 420) / 600))
+      surrendered && capStartedAt !== undefined
+        ? Math.max(0, Math.min(1, (now - capStartedAt - 360) / 580))
         : surrendered
           ? 1
           : 0;
-    const bob = surrendered ? 0 : Math.sin(now * 0.0036 + r + c * 1.4) * 1.2;
+    const bob = surrendered ? 0 : Math.sin(now * 0.003 + r + c * 1.4) * 0.9;
 
-    drawRealisticSoldierUnit(ctx, pt.x, pt.y, Math.max(8, layout.unitRadius * pt.scale), cell.soldier, stageView, {
+    drawRealisticSoldierUnit(ctx, pt.x, pt.y, radius, cell.soldier, stageView, {
       era,
       surrendered,
       surrenderProgress,
@@ -294,71 +360,19 @@ export function renderMenuGameStage(opts: MenuStageRenderOptions): void {
     });
   }
 
-  // Parabolic Spin-Up Flights from Generals onto the Diorama Board
-  for (const eff of inFlight) {
-    const flightT = Math.max(0, Math.min(1, (now - eff.startedAt) / DISPATCH_FLIGHT_MS));
-    const ease = flightT < 0.5 ? 4 * flightT ** 3 : 1 - Math.pow(-2 * flightT + 2, 3) / 2;
-    const startPt = getLaunchAnchor(eff.player);
-    const endPt = projCoord(eff.coord);
-    const arcPeak = Math.min(100, Math.max(40, Math.hypot(endPt.x - startPt.x, endPt.y - startPt.y) * 0.22));
-    const curX = startPt.x + (endPt.x - startPt.x) * ease;
-    const curY = startPt.y + (endPt.y - startPt.y) * ease - Math.sin(flightT * Math.PI) * arcPeak;
-    const pal = TEAM_COLORS[eff.player];
-
-    ctx.save();
-    ctx.strokeStyle = pal.primary;
-    ctx.lineWidth = 2;
-    ctx.globalAlpha = 0.65 * (1 - flightT * 0.4);
-    ctx.beginPath();
-    ctx.moveTo(startPt.x, startPt.y);
-    ctx.quadraticCurveTo(
-      (startPt.x + endPt.x) * 0.5,
-      Math.min(startPt.y, endPt.y) - arcPeak * 1.15,
-      curX,
-      curY
-    );
-    ctx.stroke();
-    ctx.restore();
-
-    drawRealisticSoldierUnit(
-      ctx,
-      curX,
-      curY,
-      Math.max(8, layout.unitRadius * endPt.scale),
-      eff.player,
-      stageView,
-      {
-        era,
-        scale: 0.52 + 0.56 * flightT,
-        spinFactor: Math.cos(flightT * Math.PI * 4),
-        dropHeight: 8,
-      }
-    );
-  }
+  ctx.restore();
   ctx.restore();
 
-  // 4. Center Readability Scrim (keeps UI / Title crisp without hiding Generals)
-  const scrimW = variant === 'launch' ? width * 0.55 : Math.min(540, width * 0.72);
-  const scrimGrad = ctx.createRadialGradient(
-    width * 0.5,
-    variant === 'launch' ? height * 0.42 : height * 0.5,
-    20,
-    width * 0.5,
-    variant === 'launch' ? height * 0.42 : height * 0.5,
-    scrimW * 0.78
-  );
-  scrimGrad.addColorStop(0, variant === 'launch' ? 'rgba(4, 8, 18, 0.72)' : 'rgba(4, 8, 18, 0.55)');
-  scrimGrad.addColorStop(1, 'rgba(4, 8, 18, 0)');
-  ctx.fillStyle = scrimGrad;
-  ctx.fillRect(0, 0, width, height);
-
-  // 5. Realistic Animated Flanking Generals (Left Blue, Right Red)
+  // 4. Flanking Generals Standing Smoothly on Command Plinths
   const latestTerritory = state.territories[state.territories.length - 1];
+  const latestCapAt = latestTerritory
+    ? cycleOriginNow + Math.round(latestTerritory.createdAtTime / 1000) * MOVE_INTERVAL_MS
+    : -99999;
   const recentCap =
-    latestTerritory && now - latestTerritory.createdAtTime < 1400 ? latestTerritory.owner : null;
+    latestTerritory && now - latestCapAt < 1400 ? latestTerritory.owner : null;
 
   const uiDispatchAge = commandPulseAt > 0 ? now - commandPulseAt : 9999;
-  const uiPulse = uiDispatchAge >= 0 && uiDispatchAge < 520 ? uiDispatchAge / 520 : null;
+  const uiPulse = uiDispatchAge >= 0 && uiDispatchAge < 480 ? uiDispatchAge / 480 : null;
 
   const getDispatch = (p: Player): number | null => {
     for (let i = effects.length - 1; i >= 0; i--) {
@@ -369,7 +383,7 @@ export function renderMenuGameStage(opts: MenuStageRenderOptions): void {
     return p === 'blue' ? uiPulse : null;
   };
 
-  const genAlpha = variant === 'menu' && isCompact ? 0.42 : 0.98;
+  const genAlpha = variant === 'menu' && isCompact ? 0.48 : 0.98;
 
   drawSingleGeneral(ctx, leftGenX, genStandY, genScale, 'blue', era, {
     isActiveTurn: state.activePlayer === 'blue',
@@ -387,18 +401,18 @@ export function renderMenuGameStage(opts: MenuStageRenderOptions): void {
     now,
   });
 
-  // 6. Floating Atmospheric Battlefield Embers
+  // 5. Soft Ambient Embers
   ctx.save();
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 16; i++) {
     const isBlue = i % 2 === 0;
-    const t = ((now * 0.00018 + i * 0.13) % 1);
-    const xBase = isBlue ? leftGenX + ((i * 59) % 140) - 50 : rightGenX - ((i * 59) % 140) + 50;
-    const px = xBase + Math.sin(t * 7 + i) * 14;
-    const py = genStandY + 90 - t * 240;
+    const t = (now * 0.00016 + i * 0.13) % 1;
+    const xBase = isBlue ? leftGenX + ((i * 59) % 130) - 45 : rightGenX - ((i * 59) % 130) + 45;
+    const px = xBase + Math.sin(t * 7 + i) * 12;
+    const py = genStandY + 85 - t * 230;
     ctx.beginPath();
-    ctx.arc(px, py, 1.3 + (i % 3) * 0.4, 0, Math.PI * 2);
+    ctx.arc(px, py, 1.3 + (i % 3) * 0.35, 0, Math.PI * 2);
     ctx.fillStyle = isBlue ? '#7dd3fc' : '#fb7185';
-    ctx.globalAlpha = Math.sin(t * Math.PI) * 0.45;
+    ctx.globalAlpha = Math.sin(t * Math.PI) * 0.42;
     ctx.fill();
   }
   ctx.restore();

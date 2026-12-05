@@ -9,11 +9,7 @@ import type {
   TerritoryPolygon,
 } from '../types/game';
 import { formatColumnLabel, isActiveSoldier, isValidPlacement } from '../engine/rules';
-import {
-  DISPATCH_FLIGHT_MS,
-  drawBattlefieldGenerals,
-  getGeneralLaunchAnchor,
-} from './drawGenerals';
+import { DISPATCH_FLIGHT_MS, drawBattlefieldGenerals } from './drawGenerals';
 import { getBattlefieldGroundCanvas, getProcessedSprite } from './spriteLoader';
 
 const SOLDIER_SPRITE_PATHS: Record<BoardEra, Record<Player, string>> = {
@@ -41,8 +37,8 @@ export interface TiltConfig {
 }
 
 export const DEFAULT_TILT: TiltConfig = {
-  pitchDeg: 36,
-  yawDeg: 18,
+  pitchDeg: 50,
+  yawDeg: 0,
 };
 
 export interface RenderBoardParams {
@@ -199,7 +195,7 @@ export function getMaxZoom(size: BoardSize): number {
 }
 
 export function getDefaultZoom(size: BoardSize): number {
-  if (size <= 19) return 1;
+  if (size <= 25) return 1;
   return Math.min(getMaxZoom(size), (size - 1) / 16);
 }
 
@@ -303,10 +299,6 @@ function easeOutBack(t: number): number {
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
-function easeInOutCubic(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-}
-
 function drawDisarmedRifleProp(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -378,7 +370,7 @@ export function drawRealisticSoldierUnit(
     dropHeight?: number;
   } = {}
 ): boolean {
-  if (radius < 7.2) return false;
+  if (radius < 5.0) return false;
   const era = options.era ?? 'modern';
   const sprite = getProcessedSprite(SOLDIER_SPRITE_PATHS[era][player]);
   if (!sprite) return false;
@@ -518,6 +510,109 @@ export function drawRealisticSoldierUnit(
 
   ctx.restore();
   return true;
+}
+
+/**
+ * Animates a newly deployed soldier springing cleanly up from an opening underground
+ * tactical shaft beneath the intersection while spinning 360 degrees into guard stance.
+ */
+export function drawEmergingSoldierUnit(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  player: Player,
+  view: BoardView,
+  era: BoardEra,
+  progress: number,
+  pitchCos = 0.64
+): void {
+  const t = Math.max(0, Math.min(1, progress));
+  const palette = TEAM_COLORS[player];
+  const rx = radius * 1.12;
+  const ry = rx * (view === '3d' ? Math.max(0.45, pitchCos) : 0.72);
+
+  // Hatch aperture opens smoothly during 0..0.2 and closes smoothly around base during 0.78..1.0
+  const openFactor = t < 0.2 ? t / 0.2 : t > 0.78 ? Math.max(0.15, (1 - t) / 0.22) : 1;
+  const hatchRx = rx * (0.45 + 0.65 * openFactor);
+  const hatchRy = ry * (0.45 + 0.65 * openFactor);
+
+  // 1. Dark underground emergence pit & glowing rim
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(x, y, hatchRx, hatchRy, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(2, 5, 12, 0.92)';
+  ctx.fill();
+  ctx.lineWidth = Math.max(1.2, radius * 0.14);
+  ctx.strokeStyle = palette.primary;
+  ctx.globalAlpha = 0.35 + 0.65 * openFactor;
+  ctx.stroke();
+
+  // Upward light shaft from underground
+  const shaftH = radius * 2.8 * openFactor;
+  const shaftGrad = ctx.createLinearGradient(x, y, x, y - shaftH);
+  shaftGrad.addColorStop(0, palette.linkGlow);
+  shaftGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = shaftGrad;
+  ctx.beginPath();
+  ctx.ellipse(x, y, hatchRx * 0.86, hatchRy * 0.86, 0, 0, Math.PI);
+  ctx.lineTo(x - hatchRx * 0.95, y - shaftH);
+  ctx.lineTo(x + hatchRx * 0.95, y - shaftH);
+  ctx.closePath();
+  ctx.globalAlpha = 0.65 * openFactor;
+  ctx.fill();
+  ctx.restore();
+
+  // 2. Clipped soldier springing straight upward from underground with spin-up
+  const riseEase = easeOutBack(Math.min(1, t / 0.85));
+  const heightMult = view === '3d' ? 2.8 : 2.15;
+  const targetH = radius * heightMult;
+  const sinkOffset = (1 - riseEase) * (targetH * 1.05);
+  const spinFactor = Math.cos(t * Math.PI * 4); // 2 full crisp spins while emerging
+
+  ctx.save();
+  ctx.beginPath();
+  // Clip above the underground hatch floor so legs cleanly emerge out of the earth
+  const clipW = Math.max(radius * 4.2, 48);
+  const clipTop = y - targetH * 2.2 - 32;
+  ctx.rect(x - clipW / 2, clipTop, clipW, y + hatchRy * 0.75 - clipTop);
+  ctx.clip();
+
+  const drewRealistic = drawRealisticSoldierUnit(ctx, x, y, radius, player, view, {
+    era,
+    scale: 0.9 + 0.1 * Math.min(1, t * 2),
+    spinFactor,
+    dropHeight: -sinkOffset,
+  });
+
+  if (!drewRealistic) {
+    const rVis = Math.max(4, radius * (0.45 + 0.55 * Math.min(1, riseEase)));
+    if (view === '3d') {
+      draw3DSoldier(ctx, x, y, rVis, player, {
+        dropHeight: -sinkOffset * 0.5,
+      });
+    } else {
+      draw2DSoldier(ctx, x, y + sinkOffset * 0.45, rVis, player, {});
+    }
+  }
+  ctx.restore();
+
+  // 3. Soil & energy sparks popping upward around hatch rim
+  if (t > 0.05 && t < 0.88) {
+    ctx.save();
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + 0.4;
+      const pT = (t - 0.05) / 0.83;
+      const px = x + Math.cos(ang) * hatchRx * (0.75 + pT * 0.85);
+      const py = y + Math.sin(ang) * hatchRy * 0.65 - Math.sin(pT * Math.PI) * radius * 1.4;
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(1, radius * 0.14 * (1 - pT * 0.6)), 0, Math.PI * 2);
+      ctx.fillStyle = i % 2 === 0 ? palette.bright : '#a8a29e';
+      ctx.globalAlpha = (1 - pT) * 0.85;
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 }
 
 /**
@@ -1463,7 +1558,7 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     ctx.restore();
   }
 
-  // 7. Soldiers (Sorted back-to-front by projected Y; airborne dispatched units render in step 7B)
+  // 7. Soldiers (Sorted back-to-front by projected Y; newly deployed units spring up from underground)
   const effectByKey = new Map<string, DeploymentEffect>();
   for (const eff of effects) {
     effectByKey.set(`${eff.coord.r},${eff.coord.c}`, eff);
@@ -1489,31 +1584,27 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     visibleSoldiers.sort((a, b) => a.pt.y - b.pt.y);
   }
 
-  const inFlightEffects: DeploymentEffect[] = [];
-
   for (const { r, c, cell, pt } of visibleSoldiers) {
     if (!cell.soldier) continue;
     const key = `${r},${c}`;
     const eff = effectByKey.get(key);
+    const unitRadius = layout.unitRadius * pt.scale;
 
-    // Defer rendering airborne dispatched soldier to the parabolic flight pass
+    // Newly deployed soldier springs upward out of underground hatch while spinning into guard pose
     if (eff) {
       const dt = now - eff.startedAt;
       if (dt >= 0 && dt < DISPATCH_FLIGHT_MS) {
-        inFlightEffects.push(eff);
-        // Draw pulsing target lock ring at destination intersection while soldier is incoming
-        const palette = TEAM_COLORS[eff.player];
-        const pulseR = layout.unitRadius * pt.scale * (0.95 + 0.2 * Math.sin(now * 0.015));
-        const pulseRy = view === '3d' ? pulseR * pitchCos : pulseR;
-        ctx.save();
-        ctx.strokeStyle = palette.ring;
-        ctx.globalAlpha = 0.72;
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.ellipse(pt.x, pt.y, pulseR, pulseRy, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
+        drawEmergingSoldierUnit(
+          ctx,
+          pt.x,
+          pt.y,
+          unitRadius,
+          eff.player,
+          view,
+          era,
+          dt / DISPATCH_FLIGHT_MS,
+          pitchCos
+        );
         continue;
       }
     }
@@ -1523,16 +1614,8 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     if (surrendered) {
       const capTime = captureTimeByKey.get(key);
       if (capTime !== undefined) {
-        const sElapsed = now - capTime - (DISPATCH_FLIGHT_MS - 180);
+        const sElapsed = now - capTime - (DISPATCH_FLIGHT_MS - 140);
         surrenderProgress = Math.max(0, Math.min(1, sElapsed / 620));
-      }
-    }
-
-    let landingScale = 1;
-    if (eff) {
-      const postDt = now - eff.startedAt - DISPATCH_FLIGHT_MS;
-      if (postDt >= 0 && postDt < 220) {
-        landingScale = 0.86 + 0.14 * easeOutBack(postDt / 220);
       }
     }
 
@@ -1540,15 +1623,13 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     if (!surrendered) {
       const phase = r * 0.9 + c * 1.3;
       bobOffset =
-        Math.sin(now * 0.0036 + phase) * Math.max(0.5, layout.unitRadius * pt.scale * 0.06);
+        Math.sin(now * 0.0032 + phase) * Math.max(0.4, layout.unitRadius * pt.scale * 0.045);
     }
 
-    const unitRadius = layout.unitRadius * pt.scale;
     const drewRealistic = drawRealisticSoldierUnit(ctx, pt.x, pt.y, unitRadius, cell.soldier, view, {
       era,
       surrendered,
       surrenderProgress,
-      scale: landingScale,
       bobOffset,
     });
 
@@ -1556,92 +1637,14 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
       if (view === '3d') {
         draw3DSoldier(ctx, pt.x, pt.y, unitRadius, cell.soldier, {
           surrendered,
-          dropScale: landingScale,
           bobOffset,
         });
       } else {
         draw2DSoldier(ctx, pt.x, pt.y, layout.unitRadius, cell.soldier, {
           surrendered,
-          scale: landingScale,
           bobOffset,
         });
       }
-    }
-  }
-
-  // 7B. Dispatched Soldiers Flying From General to Battlefield with Spin-Up & Beam Trail
-  for (const eff of inFlightEffects) {
-    const dt = now - eff.startedAt;
-    const flightT = Math.max(0, Math.min(1, dt / DISPATCH_FLIGHT_MS));
-    const easeT = easeInOutCubic(flightT);
-
-    const startPt = getGeneralLaunchAnchor(width, height, view, eff.player);
-    const targetPt = projCoord(eff.coord);
-    const palette = TEAM_COLORS[eff.player];
-
-    const arcPeak = Math.min(115, Math.max(44, Math.hypot(targetPt.x - startPt.x, targetPt.y - startPt.y) * 0.24));
-    const curX = startPt.x + (targetPt.x - startPt.x) * easeT;
-    const curY = startPt.y + (targetPt.y - startPt.y) * easeT - Math.sin(flightT * Math.PI) * arcPeak;
-
-    // Glowing parabolic command beam trail behind the dispatched soldier
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const trailSteps = 10;
-    ctx.beginPath();
-    for (let i = 0; i <= trailSteps; i++) {
-      const subT = Math.max(0, flightT - (1 - i / trailSteps) * 0.35);
-      const subEase = easeInOutCubic(subT);
-      const tx = startPt.x + (targetPt.x - startPt.x) * subEase;
-      const ty =
-        startPt.y +
-        (targetPt.y - startPt.y) * subEase -
-        Math.sin(subT * Math.PI) * arcPeak;
-      if (i === 0) ctx.moveTo(tx, ty);
-      else ctx.lineTo(tx, ty);
-    }
-    ctx.strokeStyle = palette.primary;
-    ctx.globalAlpha = 0.55 * (1 - flightT * 0.45);
-    ctx.lineWidth = Math.max(2, layout.unitRadius * 0.28);
-    ctx.lineCap = 'round';
-    ctx.stroke();
-
-    // Spark particles trailing along the arc
-    for (let s = 1; s <= 4; s++) {
-      const st = Math.max(0, flightT - s * 0.055);
-      const se = easeInOutCubic(st);
-      const sx = startPt.x + (targetPt.x - startPt.x) * se;
-      const sy = startPt.y + (targetPt.y - startPt.y) * se - Math.sin(st * Math.PI) * arcPeak;
-      ctx.beginPath();
-      ctx.arc(sx, sy, Math.max(1.2, (5 - s) * 0.65), 0, Math.PI * 2);
-      ctx.fillStyle = palette.bright;
-      ctx.globalAlpha = (1 - s * 0.2) * 0.75;
-      ctx.fill();
-    }
-    ctx.restore();
-
-    // Spin-up scale & horizontal 360-spin animation
-    const flightRadius = layout.unitRadius * targetPt.scale;
-    const flightScale = 0.45 + 0.62 * Math.sin(flightT * Math.PI * 0.5 + 0.2);
-    const spinFactor = Math.cos(flightT * Math.PI * 4); // 2 full crisp spins!
-
-    const drewRealistic = drawRealisticSoldierUnit(
-      ctx,
-      curX,
-      curY,
-      flightRadius,
-      eff.player,
-      view,
-      {
-        era,
-        scale: flightScale,
-        spinFactor,
-        dropHeight: 10,
-      }
-    );
-    if (!drewRealistic) {
-      draw2DSoldier(ctx, curX, curY, Math.max(5, flightRadius * Math.max(0.25, Math.abs(spinFactor))), eff.player, {
-        scale: flightScale,
-      });
     }
   }
 

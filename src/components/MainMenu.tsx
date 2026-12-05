@@ -198,28 +198,28 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       </div>
 
       {/* Centered Game Menu Stack */}
-      <div className="relative z-10 flex w-full max-w-lg flex-col items-center">
+      <div className="relative z-10 flex w-full max-w-md flex-col items-center">
         {/* Title & Studio Crest */}
-        <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-2 flex items-center gap-2 rounded-full border border-amber-500/35 bg-amber-500/10 px-3 py-1">
+        <div className="mb-3.5 flex flex-col items-center text-center">
+          <div className="mb-1.5 flex items-center gap-2 rounded-full border border-amber-500/40 bg-slate-950/55 px-3 py-0.5 backdrop-blur-sm">
             <span className="h-1.5 w-1.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]" />
             <span className="font-mono text-[10px] font-semibold tracking-[0.25em] text-amber-200 uppercase">
               Soviet Nostalgia
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
-            <Crosshair className="h-7 w-7 text-cyan-400 drop-shadow-[0_0_12px_rgba(56,189,248,0.6)]" />
-            <h1 className="text-4xl font-black tracking-[0.12em] text-white uppercase sm:text-5xl">
+          <div className="flex items-center gap-2.5">
+            <Crosshair className="h-6 w-6 text-cyan-400 drop-shadow-[0_0_12px_rgba(56,189,248,0.65)]" />
+            <h1 className="text-3xl font-black tracking-[0.12em] text-white uppercase drop-shadow-[0_2px_16px_rgba(2,6,23,0.9)] sm:text-4xl">
               Dot <span className="text-cyan-400">Soldiers</span>
             </h1>
           </div>
 
-          <div className="mt-2 h-px w-48 bg-gradient-to-r from-transparent via-cyan-400/60 to-transparent" />
+          <div className="mt-1.5 h-px w-44 bg-gradient-to-r from-transparent via-cyan-400/60 to-transparent" />
         </div>
 
-        {/* Game Menu Panel */}
-        <div className="game-cut w-full border border-slate-700/75 bg-slate-950/76 p-5 shadow-[0_0_70px_rgba(8,145,178,0.18)] backdrop-blur-xl sm:p-6">
+        {/* Semi-Transparent Tactical Glass Game Menu Panel */}
+        <div className="game-cut w-full border border-cyan-400/25 bg-[#050b16]/40 p-4 shadow-[0_0_50px_rgba(8,145,178,0.12)] backdrop-blur-[4px] sm:p-5">
           {/* Combat Mode Stack */}
           <div className="space-y-1.5">
             {MODE_OPTIONS.map((opt) => {
@@ -251,10 +251,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     pulseGeneral();
                     onSelectMode(opt.mode);
                   }}
-                  className={`game-cut-sm group flex w-full items-center justify-between border px-3.5 py-2.5 text-left transition ${
+                  className={`game-cut-sm group flex w-full items-center justify-between border px-3 py-1.5 text-left transition ${
                     active
                       ? activeClasses
-                      : 'border-slate-800/90 bg-slate-950/60 hover:border-slate-700 hover:bg-slate-900/90'
+                      : 'border-slate-700/55 bg-slate-950/38 hover:border-slate-500/70 hover:bg-slate-900/55'
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -323,8 +323,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       onClick={() => onSelectSize(opt.size)}
                       className={`game-cut-sm border py-1.5 font-mono text-xs font-bold transition ${
                         active
-                          ? 'border-cyan-400/80 bg-cyan-500/20 text-white shadow-[0_0_12px_rgba(56,189,248,0.2)]'
-                          : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                          ? 'border-cyan-400/80 bg-cyan-500/25 text-white shadow-[0_0_12px_rgba(56,189,248,0.22)]'
+                          : 'border-slate-700/50 bg-slate-950/38 text-slate-300 hover:border-slate-500 hover:text-white'
                       }`}
                     >
                       {opt.label}
@@ -336,7 +336,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
             {/* Camera View Version */}
             <div className="flex items-center justify-between gap-3">
-              <span className="w-20 shrink-0 font-mono text-[10px] tracking-wider text-slate-400 uppercase">
+              <span className="w-20 shrink-0 font-mono text-[10px] tracking-wider text-slate-300 uppercase">
                 Perspective
               </span>
               <div className="grid flex-1 grid-cols-2 gap-1.5">
@@ -345,8 +345,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   onClick={() => onSelectView('2d')}
                   className={`game-cut-sm flex items-center justify-center gap-1.5 border py-1.5 font-mono text-xs font-bold uppercase transition ${
                     selectedView === '2d'
-                      ? 'border-cyan-400/80 bg-cyan-500/20 text-cyan-200'
-                      : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+                      ? 'border-cyan-400/80 bg-cyan-500/25 text-cyan-200'
+                      : 'border-slate-700/50 bg-slate-950/38 text-slate-300 hover:text-white'
                   }`}
                 >
                   <Layers className="h-3.5 w-3.5" />
@@ -357,8 +357,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   onClick={() => onSelectView('3d')}
                   className={`game-cut-sm flex items-center justify-center gap-1.5 border py-1.5 font-mono text-xs font-bold uppercase transition ${
                     selectedView === '3d'
-                      ? 'border-amber-400/80 bg-amber-500/20 text-amber-200'
-                      : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+                      ? 'border-amber-400/80 bg-amber-500/25 text-amber-200'
+                      : 'border-slate-700/50 bg-slate-950/38 text-slate-300 hover:text-white'
                   }`}
                 >
                   <Box className="h-3.5 w-3.5" />
@@ -369,7 +369,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
             {/* Army & General Era */}
             <div className="flex items-center justify-between gap-3">
-              <span className="w-20 shrink-0 font-mono text-[10px] tracking-wider text-slate-400 uppercase">
+              <span className="w-20 shrink-0 font-mono text-[10px] tracking-wider text-slate-300 uppercase">
                 Troop Era
               </span>
               <div className="grid flex-1 grid-cols-2 gap-1.5">
@@ -381,8 +381,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   }}
                   className={`game-cut-sm flex items-center justify-center gap-1.5 border py-1.5 font-mono text-xs font-bold uppercase transition ${
                     selectedEra === 'modern'
-                      ? 'border-sky-400/80 bg-sky-500/20 text-sky-200'
-                      : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+                      ? 'border-sky-400/80 bg-sky-500/25 text-sky-200'
+                      : 'border-slate-700/50 bg-slate-950/38 text-slate-300 hover:text-white'
                   }`}
                 >
                   <Crosshair className="h-3.5 w-3.5" />
@@ -396,8 +396,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   }}
                   className={`game-cut-sm flex items-center justify-center gap-1.5 border py-1.5 font-mono text-xs font-bold uppercase transition ${
                     selectedEra === 'classic'
-                      ? 'border-amber-400/80 bg-amber-500/20 text-amber-200'
-                      : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+                      ? 'border-amber-400/80 bg-amber-500/25 text-amber-200'
+                      : 'border-slate-700/50 bg-slate-950/38 text-slate-300 hover:text-white'
                   }`}
                 >
                   <Shield className="h-3.5 w-3.5" />
@@ -408,11 +408,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </div>
 
           {/* Primary Play Action + Field Manual */}
-          <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row">
             <button
               type="button"
               onClick={onStartMatch}
-              className="game-cut flex flex-1 items-center justify-center gap-2.5 bg-gradient-to-r from-cyan-400 via-sky-400 to-cyan-300 px-6 py-3.5 text-sm font-black tracking-[0.16em] text-slate-950 uppercase shadow-[0_0_30px_rgba(56,189,248,0.35)] transition hover:brightness-110 active:scale-[0.99]"
+              className="game-cut flex flex-1 items-center justify-center gap-2.5 bg-gradient-to-r from-cyan-400 via-sky-400 to-cyan-300 px-6 py-3 text-sm font-black tracking-[0.16em] text-slate-950 uppercase shadow-[0_0_30px_rgba(56,189,248,0.35)] transition hover:brightness-110 active:scale-[0.99]"
             >
               <Play className="h-4 w-4 fill-slate-950" />
               <span>Start Operation</span>
@@ -421,7 +421,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             <button
               type="button"
               onClick={onOpenRules}
-              className="game-cut flex items-center justify-center gap-2 border border-slate-700 bg-slate-950/90 px-4 py-3 font-mono text-xs font-bold tracking-wider text-slate-200 uppercase transition hover:border-cyan-400/60 hover:text-white"
+              className="game-cut flex items-center justify-center gap-2 border border-slate-600/60 bg-slate-950/48 px-4 py-2.5 font-mono text-xs font-bold tracking-wider text-slate-200 uppercase transition hover:border-cyan-400/60 hover:text-white"
             >
               <BookOpen className="h-4 w-4 text-cyan-400" />
               <span>Rules</span>

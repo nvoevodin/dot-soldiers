@@ -57,8 +57,8 @@ interface PointerTrack {
 }
 
 const CAMERA_PRESETS: { id: 'iso' | 'low' | 'high'; label: string; tilt: TiltConfig; title: string }[] = [
-  { id: 'iso', label: 'Iso', tilt: DEFAULT_TILT, title: 'Isometric Command View (36° / +18°)' },
-  { id: 'low', label: 'Low', tilt: { pitchDeg: 50, yawDeg: 0 }, title: 'Low Tabletop Angle (50° / 0°)' },
+  { id: 'low', label: 'Low', tilt: DEFAULT_TILT, title: 'Low Tabletop Angle (50° / 0°)' },
+  { id: 'iso', label: 'Iso', tilt: { pitchDeg: 36, yawDeg: 18 }, title: 'Isometric Command View (36° / +18°)' },
   { id: 'high', label: 'High', tilt: { pitchDeg: 22, yawDeg: 8 }, title: 'High Tactical Overview (22° / +8°)' },
 ];
 

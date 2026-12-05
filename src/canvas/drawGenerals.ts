@@ -8,7 +8,7 @@ import type {
 import type { BoardLayout } from './drawBoard';
 import { getProcessedSprite } from './spriteLoader';
 
-export const DISPATCH_FLIGHT_MS = 680;
+export const DISPATCH_FLIGHT_MS = 540;
 
 interface GeneralRenderOptions {
   ctx: CanvasRenderingContext2D;
@@ -199,7 +199,9 @@ export function drawSingleGeneral(
   const pal = GENERAL_PALETTES[player];
   const facing = player === 'blue' ? 1 : -1;
   const phase = player === 'blue' ? 0 : 1.7;
-  const activePulse = isActiveTurn ? 0.65 + 0.35 * Math.sin(now * 0.0055) : 0.22;
+  // Continuous smooth oscillation — never snaps abruptly on boolean turn changes
+  const activePulse = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(now * 0.0028 + phase));
+  const turnBoost = isActiveTurn ? 0.25 : 0;
   const dispatchSurge =
     dispatchProgress !== null ? Math.sin(Math.min(1, dispatchProgress) * Math.PI) : 0;
 
@@ -234,100 +236,77 @@ export function drawSingleGeneral(
   ctx.fill();
   ctx.save();
   ctx.shadowColor = pal.primary;
-  ctx.shadowBlur = isActiveTurn || dispatchSurge > 0.1 ? 20 : 7;
-  ctx.lineWidth = isActiveTurn || dispatchSurge > 0.1 ? 2.1 : 1.25;
+  ctx.shadowBlur = 11 + 5 * activePulse + dispatchSurge * 7;
+  ctx.lineWidth = 1.45 + turnBoost * 1.4;
   ctx.strokeStyle = era === 'classic' ? pal.gold : pal.primary;
   ctx.stroke();
   ctx.restore();
 
-  // Upward light aura when commanding or dispatching
-  if (isActiveTurn || justCaptured || dispatchSurge > 0.05) {
-    const beamGrad = ctx.createLinearGradient(0, plinthY, 0, -90);
-    beamGrad.addColorStop(0, era === 'classic' ? 'rgba(251, 191, 36, 0.24)' : pal.glow);
-    beamGrad.addColorStop(
-      0.55,
-      era === 'classic' ? 'rgba(251, 191, 36, 0.04)' : 'rgba(56, 189, 248, 0.06)'
-    );
-    beamGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = beamGrad;
-    ctx.beginPath();
-    ctx.moveTo(-30, plinthY - 1);
-    ctx.lineTo(-48, -95);
-    ctx.lineTo(48, -95);
-    ctx.lineTo(30, plinthY - 1);
-    ctx.closePath();
-    ctx.globalAlpha =
-      alpha * Math.max(justCaptured ? 0.36 : 0.14 + 0.12 * activePulse, dispatchSurge * 0.42);
-    ctx.fill();
-    ctx.globalAlpha = alpha;
-  }
+  // Gentle ambient aura column
+  const beamGrad = ctx.createLinearGradient(0, plinthY, 0, -90);
+  beamGrad.addColorStop(0, era === 'classic' ? 'rgba(251, 191, 36, 0.20)' : pal.glow);
+  beamGrad.addColorStop(
+    0.55,
+    era === 'classic' ? 'rgba(251, 191, 36, 0.04)' : 'rgba(56, 189, 248, 0.05)'
+  );
+  beamGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = beamGrad;
+  ctx.beginPath();
+  ctx.moveTo(-30, plinthY - 1);
+  ctx.lineTo(-46, -95);
+  ctx.lineTo(46, -95);
+  ctx.lineTo(30, plinthY - 1);
+  ctx.closePath();
+  ctx.globalAlpha = alpha * (0.14 + 0.1 * activePulse + dispatchSurge * 0.22);
+  ctx.fill();
+  ctx.globalAlpha = alpha;
 
-  // 2. Realistic Illustrated General Sprite + Split-Zone Breathing & Dispatch Lean
+  // 2. Smoothly Animated General Sprite (continuous pivot at feet — zero seam or snap)
   const sprite = getProcessedSprite(SPRITE_PATHS[era][player]);
   if (sprite) {
     const targetH = 166;
     const aspect = sprite.cropW / sprite.cropH;
     const targetW = targetH * aspect;
     const drawX = -targetW / 2;
-    const drawY = plinthY + 3 - targetH;
+    const pivotY = plinthY + 3;
 
-    const breathWave = Math.sin(now * 0.0026 + phase);
-    const swayWave = Math.sin(now * 0.0014 + phase);
-    const upperBreathScaleY = 1 + breathWave * 0.014;
-    const upperSwayX =
-      swayWave * 1.4 +
-      (justCaptured ? facing * 3.5 : 0) +
-      dispatchSurge * facing * 5.5;
-
-    const splitRatio = 0.68;
-    const srcSplitY = Math.round(sprite.cropH * splitRatio);
-    const dstSplitY = drawY + targetH * splitRatio;
+    const breathWave = Math.sin(now * 0.002 + phase);
+    const swayWave = Math.sin(now * 0.0011 + phase);
+    const breathScaleY = 1 + breathWave * 0.011;
+    const breathScaleX = 1 - breathWave * 0.004;
+    const swayAngle = swayWave * 0.012 + dispatchSurge * facing * 0.028;
 
     ctx.save();
-    if (isActiveTurn || dispatchSurge > 0.1) {
-      ctx.shadowColor = pal.primary;
-      ctx.shadowBlur = 14 + 6 * activePulse + dispatchSurge * 12;
-    }
+    ctx.translate(0, pivotY);
+    ctx.rotate(swayAngle);
+    ctx.scale(breathScaleX, breathScaleY);
+    ctx.shadowColor = pal.primary;
+    ctx.shadowBlur = 10 + 5 * activePulse + dispatchSurge * 9;
 
-    // Lower body (legs & boots firmly planted on plinth)
-    ctx.drawImage(
-      sprite.canvas,
-      sprite.cropX,
-      sprite.cropY + srcSplitY,
-      sprite.cropW,
-      sprite.cropH - srcSplitY,
-      drawX,
-      dstSplitY - 1,
-      targetW,
-      targetH * (1 - splitRatio) + 1
-    );
-
-    // Upper body (breathing + dispatch forward surge anchored at waist)
-    ctx.save();
-    ctx.translate(upperSwayX, dstSplitY);
-    ctx.scale(1 + breathWave * 0.006, upperBreathScaleY);
     ctx.drawImage(
       sprite.canvas,
       sprite.cropX,
       sprite.cropY,
       sprite.cropW,
-      srcSplitY + 2,
+      sprite.cropH,
       drawX,
-      -targetH * splitRatio,
+      -targetH,
       targetW,
-      targetH * splitRatio + 2
+      targetH
     );
     ctx.restore();
-    ctx.restore();
 
-    // Live animated tactical eyepiece glint (Modern cyber-officers only)
+    // Smooth tactical eyepiece & command hand glow positioned seamlessly in rotated frame
     ctx.save();
+    ctx.translate(0, pivotY);
+    ctx.rotate(swayAngle);
+    ctx.scale(breathScaleX, breathScaleY);
     ctx.globalCompositeOperation = 'lighter';
+
     if (era === 'modern') {
-      const opticX = drawX + targetW * pal.opticNorm.x + upperSwayX;
-      const opticY =
-        dstSplitY - targetH * splitRatio + targetH * pal.opticNorm.y * upperBreathScaleY;
-      const opticRadius = isActiveTurn || dispatchSurge > 0.1 ? 7.5 + 3 * activePulse : 4.5;
+      const opticX = drawX + targetW * pal.opticNorm.x;
+      const opticY = -targetH + targetH * pal.opticNorm.y;
+      const opticRadius = 5.2 + 2.4 * activePulse + dispatchSurge * 2;
 
       const opticGrad = ctx.createRadialGradient(opticX, opticY, 0.5, opticX, opticY, opticRadius);
       opticGrad.addColorStop(0, pal.visor);
@@ -339,49 +318,45 @@ export function drawSingleGeneral(
       ctx.fill();
     }
 
-    // Animated command origin (holo-pad in modern; brass spyglass / saber glint in classic)
     const handNorm = pal.holoNorm[era];
-    const holoX = drawX + targetW * handNorm.x + upperSwayX;
-    const holoY =
-      dstSplitY - targetH * splitRatio + targetH * handNorm.y * upperBreathScaleY;
+    const holoX = drawX + targetW * handNorm.x;
+    const holoY = -targetH + targetH * handNorm.y;
 
     if (dispatchProgress !== null && dispatchProgress < 0.85) {
       const burstT = dispatchProgress / 0.85;
-      const burstR = 6 + burstT * 34;
+      const burstR = 6 + burstT * 28;
       ctx.beginPath();
       ctx.arc(holoX, holoY, burstR, 0, Math.PI * 2);
       ctx.strokeStyle = era === 'classic' ? pal.gold : pal.bright;
-      ctx.globalAlpha = alpha * (1 - burstT) * 0.9;
-      ctx.lineWidth = 2.4;
+      ctx.globalAlpha = alpha * (1 - burstT) * 0.78;
+      ctx.lineWidth = 2;
       ctx.stroke();
     }
 
-    if (isActiveTurn || justCaptured || dispatchSurge > 0.1) {
-      for (let w = 0; w < 2; w++) {
-        const waveT = (now * 0.0014 + w * 0.5) % 1;
-        const arcR = 8 + waveT * 26;
-        ctx.beginPath();
-        if (facing === 1) {
-          ctx.arc(holoX, holoY, arcR, -0.55, 0.55);
-        } else {
-          ctx.arc(holoX, holoY, arcR, Math.PI - 0.55, Math.PI + 0.55);
-        }
-        ctx.strokeStyle = era === 'classic' ? pal.gold : pal.primary;
-        ctx.globalAlpha = alpha * (1 - waveT) * (era === 'classic' ? 0.5 : 0.72);
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
+    for (let w = 0; w < 2; w++) {
+      const waveT = (now * 0.00095 + w * 0.5) % 1;
+      const arcR = 7 + waveT * 22;
+      ctx.beginPath();
+      if (facing === 1) {
+        ctx.arc(holoX, holoY, arcR, -0.5, 0.5);
+      } else {
+        ctx.arc(holoX, holoY, arcR, Math.PI - 0.5, Math.PI + 0.5);
       }
+      ctx.strokeStyle = era === 'classic' ? pal.gold : pal.primary;
+      ctx.globalAlpha = alpha * (1 - waveT) * (isActiveTurn || justCaptured ? 0.55 : 0.25);
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
 
-      for (let m = 0; m < 4; m++) {
-        const mt = (now * 0.00085 + m * 0.25 + phase) % 1;
-        const mx = holoX + Math.sin(mt * 6 + m) * 7 + facing * mt * 12;
-        const my = holoY - mt * 34;
-        ctx.beginPath();
-        ctx.arc(mx, my, 1.4, 0, Math.PI * 2);
-        ctx.fillStyle = era === 'classic' ? pal.gold : pal.bright;
-        ctx.globalAlpha = alpha * Math.sin(mt * Math.PI) * 0.8;
-        ctx.fill();
-      }
+    for (let m = 0; m < 3; m++) {
+      const mt = (now * 0.0007 + m * 0.33 + phase) % 1;
+      const mx = holoX + Math.sin(mt * 5 + m) * 5 + facing * mt * 9;
+      const my = holoY - mt * 28;
+      ctx.beginPath();
+      ctx.arc(mx, my, 1.3, 0, Math.PI * 2);
+      ctx.fillStyle = era === 'classic' ? pal.gold : pal.bright;
+      ctx.globalAlpha = alpha * Math.sin(mt * Math.PI) * 0.65;
+      ctx.fill();
     }
     ctx.restore();
   } else {
@@ -423,8 +398,8 @@ export function drawBattlefieldGenerals(opts: GeneralRenderOptions): void {
     return;
   }
 
-  const leftClear = layout.originX >= geom.leftX + 34;
-  const rightClear = layout.originX + layout.boardSpan <= geom.rightX - 34;
+  const leftClear = layout.zoom <= 1.06 || layout.originX >= geom.leftX + 34;
+  const rightClear = layout.zoom <= 1.06 || layout.originX + layout.boardSpan <= geom.rightX - 34;
   const leftAlpha = leftClear ? 0.98 : 0.22;
   const rightAlpha = rightClear ? 0.98 : 0.22;
 
