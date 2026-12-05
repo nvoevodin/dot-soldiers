@@ -314,6 +314,10 @@ class TacticalMusicEngine {
     return this.enabled;
   }
 
+  public isActive(): boolean {
+    return this.isPlaying;
+  }
+
   public getCurrentTrackInfo(): TrackInfo {
     const track = TRACK_PLAYLIST[this.trackIndex];
     return {
@@ -342,7 +346,7 @@ class TacticalMusicEngine {
     this.currentStep = 0;
     this.loopsPlayedOnTrack = 0;
 
-    const ctx = sfx.getSharedContext();
+    const ctx = sfx.unlock();
     if (ctx && this.lowpassFilter) {
       this.lowpassFilter.frequency.setTargetAtTime(
         TRACK_PLAYLIST[this.trackIndex].filterHz,
@@ -350,7 +354,7 @@ class TacticalMusicEngine {
         0.15
       );
     }
-    if (this.hasUserGesture && this.enabled && !this.isPlaying) {
+    if (this.hasUserGesture && this.enabled) {
       this.start();
     }
     this.emitTrackChange();
@@ -358,6 +362,7 @@ class TacticalMusicEngine {
 
   public unlockAndStart(): void {
     this.hasUserGesture = true;
+    sfx.unlock();
     if (this.enabled) {
       this.start();
     }
@@ -368,6 +373,7 @@ class TacticalMusicEngine {
     if (!enabled) {
       this.stop();
     } else if (this.hasUserGesture) {
+      sfx.unlock();
       this.start();
     }
   }
@@ -400,26 +406,43 @@ class TacticalMusicEngine {
   }
 
   public start(): void {
-    if (!this.enabled || this.isPlaying) return;
-    const ctx = sfx.getSharedContext();
+    if (!this.enabled) return;
+    const ctx = sfx.unlock();
     if (!ctx) return;
 
-    if (ctx.state === 'suspended') {
-      void ctx.resume();
-    }
+    if (this.isPlaying && ctx.state === 'running') return;
 
     this.ensureGraph(ctx);
     if (!this.masterGain) return;
 
-    this.isPlaying = true;
-    const now = ctx.currentTime;
-    this.nextStepTime = now + 0.08;
+    if (!this.isPlaying) {
+      this.isPlaying = true;
+      const now = ctx.currentTime;
+      this.nextStepTime = now + 0.06;
 
-    this.masterGain.gain.cancelScheduledValues(now);
-    this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
-    this.masterGain.gain.linearRampToValueAtTime(0.3, now + 0.6);
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
+      this.masterGain.gain.linearRampToValueAtTime(0.42, now + 0.55);
 
-    this.timerId = window.setInterval(() => this.scheduler(), LOOKAHEAD_MS);
+      this.timerId = window.setInterval(() => this.scheduler(), LOOKAHEAD_MS);
+    }
+
+    if (ctx.state !== 'running') {
+      void ctx
+        .resume()
+        .then(() => {
+          if (!this.isPlaying || !this.enabled || !this.masterGain) return;
+          const now = ctx.currentTime;
+          this.nextStepTime = now + 0.03;
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setValueAtTime(Math.max(0.001, this.masterGain.gain.value), now);
+          this.masterGain.gain.linearRampToValueAtTime(0.42, now + 0.35);
+          this.scheduler();
+        })
+        .catch(() => {});
+    } else {
+      this.scheduler();
+    }
   }
 
   public stop(): void {
@@ -453,6 +476,11 @@ class TacticalMusicEngine {
     if (!this.isPlaying || !this.enabled) return;
     const ctx = sfx.getSharedContext();
     if (!ctx || ctx.state !== 'running') return;
+
+    // Prevent catch-up note bursts after iOS Safari suspension or screen-lock interruption
+    if (this.nextStepTime < ctx.currentTime - 0.15) {
+      this.nextStepTime = ctx.currentTime + 0.03;
+    }
 
     while (this.nextStepTime < ctx.currentTime + SCHEDULE_AHEAD_SEC) {
       const track = TRACK_PLAYLIST[this.trackIndex];

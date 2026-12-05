@@ -132,21 +132,39 @@ export default function App() {
   }, [musicEnabled]);
 
   useEffect(() => {
-    const unlockMusic = () => {
+    // Persistent multi-event audio unlock for iPhone / iOS Safari (pointerdown alone fails on iOS)
+    const unlockOnGesture = () => {
+      if (sfx.isRunning() && (!music.isEnabled() || music.isActive())) return;
+      sfx.unlock();
       music.unlockAndStart();
     };
     const onVisibility = () => {
       music.handleVisibilityChange(document.hidden);
     };
+    const onPageShow = () => {
+      music.handleVisibilityChange(false);
+    };
     const unsubscribeTrack = music.onTrackChange(setTrackInfo);
 
-    window.addEventListener('pointerdown', unlockMusic, { once: true });
-    window.addEventListener('keydown', unlockMusic, { once: true });
+    const gestureEvents: (keyof WindowEventMap)[] = [
+      'touchstart',
+      'touchend',
+      'pointerup',
+      'click',
+      'keydown',
+    ];
+    for (const evt of gestureEvents) {
+      window.addEventListener(evt, unlockOnGesture, { capture: true, passive: true });
+    }
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pageshow', onPageShow);
+
     return () => {
-      window.removeEventListener('pointerdown', unlockMusic);
-      window.removeEventListener('keydown', unlockMusic);
+      for (const evt of gestureEvents) {
+        window.removeEventListener(evt, unlockOnGesture, { capture: true });
+      }
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pageshow', onPageShow);
       unsubscribeTrack();
       music.stop();
     };
@@ -276,6 +294,7 @@ export default function App() {
   }, []);
 
   const handleStartMatch = useCallback(() => {
+    music.unlockAndStart();
     sfx.playDeploy('blue');
     handleReset(menuSize, menuMode);
     setScreen('game');

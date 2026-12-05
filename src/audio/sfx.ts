@@ -1,15 +1,88 @@
 import type { Player } from '../types/game';
 
+// 5ms pure-zero PCM WAV data URI used to unlock iOS Safari's hardware playback channel
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YVAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==';
+
+type NavigatorWithAudioSession = Navigator & {
+  audioSession?: {
+    type: 'auto' | 'playback' | 'transient' | 'transient-solo' | 'ambient' | 'play-and-record';
+  };
+};
+
 class TacticalAudioEngine {
   private ctx: AudioContext | null = null;
   private enabled = true;
+  private silentEl: HTMLAudioElement | null = null;
+  private silentWavPlayed = false;
+  private silentBuffer: AudioBuffer | null = null;
 
   public setEnabled(enabled: boolean): void {
     this.enabled = enabled;
+    if (enabled) {
+      this.unlock();
+    }
   }
 
   public isEnabled(): boolean {
     return this.enabled;
+  }
+
+  public isRunning(): boolean {
+    return this.ctx?.state === 'running';
+  }
+
+  private ensureIOSPlaybackSession(): void {
+    if (typeof navigator !== 'undefined') {
+      try {
+        const nav = navigator as NavigatorWithAudioSession;
+        if (nav.audioSession && nav.audioSession.type !== 'playback') {
+          nav.audioSession.type = 'playback';
+        }
+      } catch {
+        // Ignore on browsers without writable audioSession
+      }
+    }
+
+    // Fallback for iOS WebKit < 17 or strict silent-switch routing: trigger a 1-frame silent <audio> element once inside gesture
+    if (!this.silentWavPlayed && typeof Audio !== 'undefined') {
+      try {
+        if (!this.silentEl) {
+          const el = new Audio(SILENT_WAV_DATA_URI);
+          el.setAttribute('playsinline', 'true');
+          el.volume = 0.001;
+          this.silentEl = el;
+        }
+        const playPromise = this.silentEl.play();
+        if (playPromise && typeof playPromise.then === 'function') {
+          playPromise
+            .then(() => {
+              this.silentWavPlayed = true;
+            })
+            .catch(() => {
+              // Retry on next user gesture if blocked
+            });
+        } else {
+          this.silentWavPlayed = true;
+        }
+      } catch {
+        // Ignore in headless/non-HTMLAudio environments
+      }
+    }
+  }
+
+  private triggerSilentWebAudioNode(ctx: AudioContext): void {
+    try {
+      if (!this.silentBuffer || this.silentBuffer.sampleRate !== ctx.sampleRate) {
+        this.silentBuffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = this.silentBuffer;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {
+      // Safe fallback
+    }
   }
 
   public getSharedContext(): AudioContext | null {
@@ -23,15 +96,28 @@ class TacticalAudioEngine {
       this.ctx = new AudioCtx();
     }
 
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+    if (this.ctx.state !== 'running') {
+      void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
   }
 
+  /** Must be called synchronously inside touch/click user gestures on iPhone / iOS Safari */
+  public unlock(): AudioContext | null {
+    this.ensureIOSPlaybackSession();
+    const ctx = this.getSharedContext();
+    if (!ctx) return null;
+
+    if (ctx.state !== 'running') {
+      void ctx.resume().catch(() => {});
+      this.triggerSilentWebAudioNode(ctx);
+    }
+    return ctx;
+  }
+
   private getContext(): AudioContext | null {
     if (!this.enabled) return null;
-    return this.getSharedContext();
+    return this.unlock();
   }
 
   /** Crisp tactical click + mechanical thud on soldier deployment */
@@ -39,7 +125,7 @@ class TacticalAudioEngine {
     const ctx = this.getContext();
     if (!ctx) return;
 
-    const now = ctx.currentTime;
+    const now = ctx.currentTime + 0.012;
 
     // 1. Tactical mechanical thud
     const osc = ctx.createOscillator();
