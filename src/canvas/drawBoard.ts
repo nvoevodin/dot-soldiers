@@ -986,12 +986,14 @@ export function draw3DCommandTableSlab(
     const isSideBevel = i === 1 || i === 3;
     const sideGrad = ctx.createLinearGradient(0, Math.min(a.y, b.y), 0, Math.max(a.y, b.y) + slabDepth);
     if (isSideBevel) {
-      sideGrad.addColorStop(0, '#0f172a');
+      sideGrad.addColorStop(0, '#13314d');
+      sideGrad.addColorStop(0.35, '#0c1b2e');
       sideGrad.addColorStop(1, '#040811');
     } else {
-      sideGrad.addColorStop(0, '#1e293b');
-      sideGrad.addColorStop(0.45, '#0f172a');
-      sideGrad.addColorStop(1, '#050912');
+      sideGrad.addColorStop(0, '#1e4266');
+      sideGrad.addColorStop(0.28, '#10233b');
+      sideGrad.addColorStop(0.68, '#091322');
+      sideGrad.addColorStop(1, '#04070e');
     }
 
     ctx.beginPath();
@@ -1000,9 +1002,22 @@ export function draw3DCommandTableSlab(
     ctx.lineTo(b.x, b.y + slabDepth);
     ctx.lineTo(a.x, a.y + slabDepth);
     ctx.closePath();
+    ctx.save();
+    ctx.shadowColor = 'rgba(56, 189, 248, 0.28)';
+    ctx.shadowBlur = 12;
     ctx.fillStyle = sideGrad;
     ctx.fill();
-    ctx.strokeStyle = isSideBevel ? 'rgba(56, 189, 248, 0.18)' : 'rgba(56, 189, 248, 0.32)';
+    ctx.restore();
+
+    ctx.strokeStyle = isSideBevel ? 'rgba(125, 211, 252, 0.26)' : 'rgba(125, 211, 252, 0.38)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Very subtle grid-emanating glowing accent line along bevel face
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y + slabDepth * 0.32);
+    ctx.lineTo(b.x, b.y + slabDepth * 0.32);
+    ctx.strokeStyle = isSideBevel ? 'rgba(56, 189, 248, 0.14)' : 'rgba(125, 211, 252, 0.22)';
     ctx.lineWidth = 1;
     ctx.stroke();
   }
@@ -1022,9 +1037,13 @@ export function draw3DCommandTableSlab(
   ctx.fillStyle = deckGrad;
   ctx.fill();
 
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.38)';
-  ctx.lineWidth = 1.5;
+  ctx.save();
+  ctx.shadowColor = 'rgba(56, 189, 248, 0.42)';
+  ctx.shadowBlur = 14;
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.48)';
+  ctx.lineWidth = 1.6;
   ctx.stroke();
+  ctx.restore();
 
   ctx.restore();
 }
@@ -1419,20 +1438,27 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     ctx.stroke();
   }
 
-  // Outer tactical frame
+  // Outer tactical frame with soft grid-emanating edge glow
   const fTL = proj(layout.originX, layout.originY);
   const fTR = proj(layout.originX + layout.boardSpan, layout.originY);
   const fBR = proj(layout.originX + layout.boardSpan, layout.originY + layout.boardSpan);
   const fBL = proj(layout.originX, layout.originY + layout.boardSpan);
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
-  ctx.lineWidth = 1.25;
+  ctx.save();
   ctx.beginPath();
   ctx.moveTo(fTL.x, fTL.y);
   ctx.lineTo(fTR.x, fTR.y);
   ctx.lineTo(fBR.x, fBR.y);
   ctx.lineTo(fBL.x, fBL.y);
   ctx.closePath();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.11)';
+  ctx.lineWidth = 5;
   ctx.stroke();
+  ctx.shadowColor = 'rgba(125, 211, 252, 0.52)';
+  ctx.shadowBlur = 10;
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.38)';
+  ctx.lineWidth = 1.35;
+  ctx.stroke();
+  ctx.restore();
 
   // Waypoint star points
   for (const sp of getStarPoints(size)) {

@@ -239,6 +239,26 @@ export function renderMenuGameStage(opts: MenuStageRenderOptions): void {
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
   }
+
+  // Subtle grid-emanating edge glow around the outer border
+  const fTL = proj(layout.originX, layout.originY);
+  const fTR = proj(layout.originX + layout.boardSpan, layout.originY);
+  const fBR = proj(layout.originX + layout.boardSpan, layout.originY + layout.boardSpan);
+  const fBL = proj(layout.originX, layout.originY + layout.boardSpan);
+  ctx.beginPath();
+  ctx.moveTo(fTL.x, fTL.y);
+  ctx.lineTo(fTR.x, fTR.y);
+  ctx.lineTo(fBR.x, fBR.y);
+  ctx.lineTo(fBL.x, fBL.y);
+  ctx.closePath();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.12)';
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.shadowColor = 'rgba(125, 211, 252, 0.52)';
+  ctx.shadowBlur = 10;
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.42)';
+  ctx.lineWidth = 1.35;
+  ctx.stroke();
   ctx.restore();
 
   // Fading territories & soldiers near end of loop so cycle restarts effortlessly
