@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeft,
   BookOpen,
   Bot,
   Box,
   Check,
-  ChevronDown,
   ChevronRight,
   Crosshair,
   Flame,
@@ -14,7 +14,6 @@ import {
   Play,
   Shield,
   SkipForward,
-  SlidersHorizontal,
   Star,
   Swords,
   Users,
@@ -46,41 +45,38 @@ interface MainMenuProps {
   onStartMatch: () => void;
 }
 
-const MODE_OPTIONS: {
-  mode: GameMode;
+type MenuStep = 'mode' | 'difficulty' | 'setup';
+type AIDifficulty = Exclude<GameMode, 'pvp'>;
+
+const AI_DIFFICULTY_OPTIONS: {
+  mode: AIDifficulty;
   title: string;
   desc: string;
-  tone: 'blue' | 'amber' | 'red' | 'green';
+  tone: 'blue' | 'amber' | 'red';
 }[] = [
   {
     mode: 'easy',
-    title: 'Single Player · Easy',
+    title: 'Easy · Recruit',
     desc: 'Light patrol AI',
     tone: 'blue',
   },
   {
     mode: 'tactical',
-    title: 'Single Player · Tactical',
+    title: 'Tactical · Captain',
     desc: 'Captures & defense',
     tone: 'blue',
   },
   {
     mode: 'advanced',
-    title: 'Campaign · Advanced',
+    title: 'Advanced · Major',
     desc: '2-move forks & chokes',
     tone: 'amber',
   },
   {
     mode: 'insane',
-    title: 'Warlord · Insane',
+    title: 'Insane · Warlord',
     desc: 'Ruthless lookahead AI',
     tone: 'red',
-  },
-  {
-    mode: 'pvp',
-    title: 'Pass & Play (2P)',
-    desc: '2 commanders on 1 screen',
-    tone: 'green',
   },
 ];
 
@@ -119,8 +115,53 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 }) => {
   const activeSizeMeta = SIZE_OPTIONS.find((s) => s.size === selectedSize);
   const [commandPulseAt, setCommandPulseAt] = useState(0);
-  const [mobileSetupOpen, setMobileSetupOpen] = useState(false);
+  const [step, setStep] = useState<MenuStep>('mode');
+  const [matchType, setMatchType] = useState<'ai' | 'pvp'>(
+    selectedMode === 'pvp' ? 'pvp' : 'ai'
+  );
+  const [lastAiDifficulty, setLastAiDifficulty] = useState<AIDifficulty>(
+    selectedMode === 'pvp' ? 'tactical' : selectedMode
+  );
+
   const pulseGeneral = () => setCommandPulseAt(Date.now());
+
+  const handleChooseAI = () => {
+    pulseGeneral();
+    setMatchType('ai');
+    if (selectedMode === 'pvp') {
+      onSelectMode(lastAiDifficulty);
+    }
+    setStep('difficulty');
+  };
+
+  const handleChoosePvP = () => {
+    pulseGeneral();
+    setMatchType('pvp');
+    onSelectMode('pvp');
+    setStep('setup');
+  };
+
+  const handleChooseDifficulty = (diff: AIDifficulty) => {
+    pulseGeneral();
+    setMatchType('ai');
+    setLastAiDifficulty(diff);
+    onSelectMode(diff);
+    setStep('setup');
+  };
+
+  const handleStepBack = () => {
+    if (step === 'setup') {
+      setStep(matchType === 'ai' ? 'difficulty' : 'mode');
+    } else if (step === 'difficulty') {
+      setStep('mode');
+    }
+  };
+
+  const activeDiffMeta = AI_DIFFICULTY_OPTIONS.find((d) => d.mode === selectedMode);
+
+  const stepIndex =
+    step === 'mode' ? 1 : step === 'difficulty' ? 2 : matchType === 'ai' ? 3 : 2;
+  const totalSteps = matchType === 'pvp' && step === 'setup' ? 2 : 3;
 
   return (
     <div className="relative flex min-h-[100dvh] w-full flex-col items-center justify-between overflow-y-auto bg-[#03060c] px-3 py-3 text-slate-100 select-none sm:justify-center sm:px-4 sm:py-6">
@@ -134,7 +175,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       <div className="game-sunburst pointer-events-none fixed inset-0 z-0 opacity-60" />
       <div className="tactical-scanlines pointer-events-none fixed inset-0 z-0 opacity-40" />
 
-      {/* Tactile Glossy Utility Tiles (clean & uncluttered on phones) */}
+      {/* Tactile Glossy Utility Tiles */}
       <div className="relative z-20 mb-1 flex w-full max-w-md items-center justify-end gap-1.5 sm:fixed sm:top-4 sm:right-4 sm:mb-0 sm:w-auto">
         <button
           type="button"
@@ -195,7 +236,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         </button>
       </div>
 
-      {/* Centered Game Hub Stack (slightly upper on portrait mobile so lower mini-Generals & map breathe) */}
+      {/* Centered Game Hub Stack */}
       <div className="relative z-10 mb-auto flex w-full max-w-md flex-col items-center pt-1 sm:mb-0 sm:pt-0">
         {/* Bold Chiseled Game Logo + Ribbon Crest */}
         <div className="mb-3 flex flex-col items-center text-center">
@@ -217,105 +258,202 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </div>
         </div>
 
-        {/* Semi-Transparent Frosted Game Hub Card (map visible underneath!) */}
-        <div className="w-full rounded-3xl border-2 border-cyan-300/35 bg-[#061226]/38 p-3.5 shadow-[0_14px_45px_rgba(2,6,23,0.55)] backdrop-blur-[4px] sm:p-4">
-          {/* Chunky Color-Coded Arcade Mode Pill Buttons */}
-          <div className="space-y-2">
-            {MODE_OPTIONS.map((opt) => {
-              const active = selectedMode === opt.mode;
-              const colorClass = active
-                ? opt.tone === 'green'
-                  ? 'arcade-green ring-2 ring-amber-300/90'
-                  : opt.tone === 'amber'
+        {/* Semi-Transparent Frosted Step-by-Step Game Wizard Card */}
+        <div className="w-full rounded-3xl border-2 border-cyan-300/35 bg-[#061226]/42 p-3.5 shadow-[0_14px_45px_rgba(2,6,23,0.55)] backdrop-blur-[5px] sm:p-4">
+          {/* Card Step Header + Back Navigation */}
+          <div className="mb-3 flex items-center justify-between border-b border-cyan-300/20 pb-2.5">
+            <div className="flex items-center gap-2">
+              {step !== 'mode' && (
+                <button
+                  type="button"
+                  onClick={handleStepBack}
+                  className="arcade-btn arcade-slate flex items-center gap-1 rounded-xl px-2.5 py-1 font-mono text-[10px] font-black text-white uppercase"
+                >
+                  <ArrowLeft className="h-3 w-3 text-sky-300" />
+                  <span>Back</span>
+                </button>
+              )}
+              <span className="font-mono text-xs font-black tracking-wider text-amber-300 uppercase">
+                {step === 'mode'
+                  ? '1 · Select Game Mode'
+                  : step === 'difficulty'
+                    ? '2 · AI Difficulty'
+                    : `${stepIndex} · Battlefield Setup`}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1">
+              {Array.from({ length: totalSteps }, (_, idx) => {
+                const n = idx + 1;
+                const active = n === stepIndex;
+                const done = n < stepIndex;
+                return (
+                  <span
+                    key={n}
+                    className={`h-2 rounded-full transition-all ${
+                      active
+                        ? 'w-5 bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.7)]'
+                        : done
+                          ? 'w-2 bg-sky-400'
+                          : 'w-2 bg-slate-600/80'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          </div>
+
+          {/* STEP 1: SELECT GAME MODE (VS AI or 2P PASS & PLAY) */}
+          {step === 'mode' && (
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={handleChooseAI}
+                className={`arcade-btn ${
+                  selectedMode !== 'pvp'
+                    ? 'arcade-blue ring-2 ring-amber-300/90'
+                    : 'arcade-glass hover:brightness-115'
+                } group flex w-full items-center justify-between rounded-full px-3 py-2 text-left`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-950/50 bg-white text-sky-700 shadow-[inset_0_-2px_0_rgba(148,163,184,0.45)]">
+                    <Bot className="h-5 w-5 stroke-[2.4]" />
+                  </div>
+                  <div className="leading-tight">
+                    <span className="block text-sm font-black tracking-wide text-white uppercase drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)] sm:text-base">
+                      Single Player · vs AI
+                    </span>
+                    <span className="block text-[11px] font-semibold text-white/85">
+                      Choose AI commander difficulty
+                    </span>
+                  </div>
+                </div>
+                <ChevronRight className="mr-1 h-5 w-5 shrink-0 stroke-[3] text-white/90 transition group-hover:translate-x-0.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleChoosePvP}
+                className={`arcade-btn ${
+                  selectedMode === 'pvp'
+                    ? 'arcade-green ring-2 ring-amber-300/90'
+                    : 'arcade-glass hover:brightness-115'
+                } group flex w-full items-center justify-between rounded-full px-3 py-2 text-left`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-950/50 bg-white text-emerald-700 shadow-[inset_0_-2px_0_rgba(148,163,184,0.45)]">
+                    <Users className="h-5 w-5 stroke-[2.4]" />
+                  </div>
+                  <div className="leading-tight">
+                    <span className="block text-sm font-black tracking-wide text-white uppercase drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)] sm:text-base">
+                      Pass &amp; Play · 2P
+                    </span>
+                    <span className="block text-[11px] font-semibold text-white/85">
+                      2 commanders on one screen
+                    </span>
+                  </div>
+                </div>
+                <ChevronRight className="mr-1 h-5 w-5 shrink-0 stroke-[3] text-white/90 transition group-hover:translate-x-0.5" />
+              </button>
+
+              <div className="flex items-center justify-between gap-2 pt-1.5">
+                <button
+                  type="button"
+                  onClick={onOpenRules}
+                  className="arcade-btn arcade-slate flex w-full items-center justify-center gap-1.5 rounded-2xl px-4 py-2 font-mono text-xs font-black tracking-wider text-amber-200 uppercase"
+                  title="Rules & Field Manual"
+                >
+                  <BookOpen className="h-4 w-4 text-amber-300" />
+                  <span>Field Manual &amp; Rules</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 2: AI DIFFICULTY */}
+          {step === 'difficulty' && (
+            <div className="space-y-2">
+              {AI_DIFFICULTY_OPTIONS.map((opt) => {
+                const active = selectedMode === opt.mode;
+                const colorClass = active
+                  ? opt.tone === 'amber'
                     ? 'arcade-amber ring-2 ring-amber-200/90'
                     : opt.tone === 'red'
                       ? 'arcade-red ring-2 ring-amber-300/90'
                       : 'arcade-blue ring-2 ring-amber-300/90'
-                : 'arcade-glass hover:brightness-115';
+                  : 'arcade-glass hover:brightness-115';
 
-              const medallionRing =
-                opt.tone === 'green'
-                  ? 'text-emerald-700'
-                  : opt.tone === 'amber'
+                const medallionRing =
+                  opt.tone === 'amber'
                     ? 'text-amber-700'
                     : opt.tone === 'red'
                       ? 'text-rose-700'
                       : 'text-sky-700';
 
-              const isLightText = !(active && opt.tone === 'amber');
+                const isLightText = !(active && opt.tone === 'amber');
 
-              return (
-                <button
-                  key={opt.mode}
-                  type="button"
-                  onClick={() => {
-                    pulseGeneral();
-                    onSelectMode(opt.mode);
-                  }}
-                  className={`arcade-btn ${colorClass} group flex w-full items-center justify-between rounded-full px-2.5 py-1.5 text-left`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-950/50 bg-white shadow-[inset_0_-2px_0_rgba(148,163,184,0.45)] ${medallionRing}`}
-                    >
-                      {opt.mode === 'pvp' ? (
-                        <Users className="h-4 w-4 stroke-[2.4]" />
-                      ) : opt.mode === 'insane' ? (
-                        <Flame className="h-4 w-4 stroke-[2.4]" />
-                      ) : opt.mode === 'advanced' ? (
-                        <Swords className="h-4 w-4 stroke-[2.4]" />
-                      ) : (
-                        <Bot className="h-4 w-4 stroke-[2.4]" />
-                      )}
-                    </div>
-                    <div className="leading-tight">
-                      <span
-                        className={`block text-xs font-black tracking-wide uppercase sm:text-sm ${
-                          isLightText ? 'text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)]' : 'text-slate-950'
-                        }`}
+                return (
+                  <button
+                    key={opt.mode}
+                    type="button"
+                    onClick={() => handleChooseDifficulty(opt.mode)}
+                    className={`arcade-btn ${colorClass} group flex w-full items-center justify-between rounded-full px-2.5 py-1.5 text-left`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-950/50 bg-white shadow-[inset_0_-2px_0_rgba(148,163,184,0.45)] ${medallionRing}`}
                       >
-                        {opt.title}
-                      </span>
-                      <span
-                        className={`block text-[10.5px] font-semibold ${
-                          isLightText ? 'text-white/80' : 'text-slate-900/80'
-                        }`}
-                      >
-                        {opt.desc}
-                      </span>
+                        {opt.mode === 'insane' ? (
+                          <Flame className="h-4 w-4 stroke-[2.4]" />
+                        ) : opt.mode === 'advanced' ? (
+                          <Swords className="h-4 w-4 stroke-[2.4]" />
+                        ) : (
+                          <Bot className="h-4 w-4 stroke-[2.4]" />
+                        )}
+                      </div>
+                      <div className="leading-tight">
+                        <span
+                          className={`block text-xs font-black tracking-wide uppercase sm:text-sm ${
+                            isLightText
+                              ? 'text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)]'
+                              : 'text-slate-950'
+                          }`}
+                        >
+                          {opt.title}
+                        </span>
+                        <span
+                          className={`block text-[10.5px] font-semibold ${
+                            isLightText ? 'text-white/80' : 'text-slate-900/80'
+                          }`}
+                        >
+                          {opt.desc}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                  <ChevronRight
-                    className={`mr-1 h-4 w-4 shrink-0 stroke-[3] transition group-hover:translate-x-0.5 ${
-                      isLightText ? 'text-white/90' : 'text-slate-950'
-                    }`}
-                  />
-                </button>
-              );
-            })}
-          </div>
+                    <ChevronRight
+                      className={`mr-1 h-4 w-4 shrink-0 stroke-[3] transition group-hover:translate-x-0.5 ${
+                        isLightText ? 'text-white/90' : 'text-slate-950'
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
-          {/* Collapsible Setup Drawer on Mobile Phones; Always Open on sm+ */}
-          <div className="mt-3 border-t border-cyan-300/20 pt-2.5 sm:mt-3.5 sm:pt-3">
-            <button
-              type="button"
-              onClick={() => setMobileSetupOpen((o) => !o)}
-              className="arcade-btn arcade-glass flex w-full items-center justify-between rounded-2xl px-3 py-1.5 font-mono text-[11px] font-black text-slate-100 uppercase sm:hidden"
-            >
-              <span className="flex items-center gap-1.5">
-                <SlidersHorizontal className="h-3.5 w-3.5 text-amber-300" />
-                <span>
-                  {activeSizeMeta?.label} · {selectedView.toUpperCase()} · {selectedEra === 'classic' ? '17–18c' : 'Modern'}
+          {/* STEP 3: SIZE, VIEW, ERA & START BATTLE */}
+          {step === 'setup' && (
+            <div className="space-y-3">
+              {/* Chosen Matchup Pill Summary */}
+              <div className="flex items-center justify-between rounded-2xl border border-cyan-300/25 bg-slate-950/55 px-3 py-1.5 font-mono text-[10.5px]">
+                <span className="font-bold text-slate-300 uppercase">Commander</span>
+                <span className="font-black text-sky-300 uppercase">
+                  {selectedMode === 'pvp'
+                    ? 'Pass & Play (2P)'
+                    : `vs AI · ${activeDiffMeta?.title ?? selectedMode}`}
                 </span>
-              </span>
-              <ChevronDown
-                className={`h-4 w-4 text-sky-300 transition-transform ${
-                  mobileSetupOpen ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
+              </div>
 
-            <div className={`${mobileSetupOpen ? 'mt-2.5 block' : 'hidden'} space-y-2 sm:mt-0 sm:block`}>
               {/* Grid Size */}
               <div>
                 <div className="mb-1 flex items-center justify-between px-1 font-mono text-[10px] font-bold tracking-wider uppercase">
@@ -332,7 +470,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                         key={opt.size}
                         type="button"
                         onClick={() => onSelectSize(opt.size)}
-                        className={`arcade-btn rounded-xl py-1 font-mono text-[11px] font-black ${
+                        className={`arcade-btn rounded-xl py-1.5 font-mono text-[11px] font-black ${
                           active
                             ? 'arcade-amber text-slate-950'
                             : 'arcade-glass text-slate-200'
@@ -346,7 +484,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               </div>
 
               {/* Perspective & Troop Era Toggle Pills */}
-              <div className="grid grid-cols-2 gap-2 pt-0.5">
+              <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <span className="block px-1 font-mono text-[9.5px] font-bold tracking-wider text-slate-300 uppercase">
                     View
@@ -417,30 +555,30 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* Primary Play Action + Field Manual */}
+              <div className="flex items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={onStartMatch}
+                  className="arcade-btn arcade-gold flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-3 text-sm font-black tracking-[0.1em] text-slate-950 uppercase sm:px-6 sm:text-base sm:tracking-[0.14em]"
+                >
+                  <Play className="h-4 w-4 shrink-0 fill-slate-950 sm:h-5 sm:w-5" />
+                  <span>Start Battle!</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onOpenRules}
+                  className="arcade-btn arcade-slate flex items-center justify-center gap-1.5 rounded-2xl px-4 py-3 font-mono text-xs font-black tracking-wider text-amber-200 uppercase"
+                  title="Rules & Field Manual"
+                >
+                  <BookOpen className="h-4 w-4 text-amber-300" />
+                  <span>Rules</span>
+                </button>
+              </div>
             </div>
-          </div>
-
-          {/* Primary Play Action + Field Manual Square Tile */}
-          <div className="mt-4 flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={onStartMatch}
-              className="arcade-btn arcade-gold flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-3 text-sm font-black tracking-[0.1em] text-slate-950 uppercase sm:px-6 sm:text-base sm:tracking-[0.14em]"
-            >
-              <Play className="h-4 w-4 shrink-0 fill-slate-950 sm:h-5 sm:w-5" />
-              <span>Start Battle!</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenRules}
-              className="arcade-btn arcade-slate flex items-center justify-center gap-1.5 rounded-2xl px-4 py-3 font-mono text-xs font-black tracking-wider text-amber-200 uppercase"
-              title="Rules & Field Manual"
-            >
-              <BookOpen className="h-4 w-4 text-amber-300" />
-              <span>Rules</span>
-            </button>
-          </div>
+          )}
         </div>
       </div>
     </div>
