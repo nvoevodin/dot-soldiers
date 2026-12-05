@@ -549,15 +549,15 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
         {view === '3d' && (
           <div
             onPointerDown={(e) => e.stopPropagation()}
-            className="z-10 flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900/90 p-0.5 shadow-lg backdrop-blur-md md:absolute md:top-3 md:left-3 md:p-1"
+            className="z-10 flex items-center gap-1 rounded-2xl border-2 border-slate-950/90 bg-slate-900/90 p-1 shadow-[inset_0_1px_0_rgba(148,163,184,0.22),0_3px_0_#020617] backdrop-blur-md md:absolute md:top-3 md:left-3"
             role="group"
             aria-label="3D Camera Angle"
           >
             <span
-              className="flex items-center gap-1 px-1.5 font-mono text-[10px] font-semibold tracking-wider text-amber-300 uppercase md:px-2"
+              className="flex items-center gap-1 px-1.5 font-mono text-[10px] font-black tracking-wider text-amber-300 uppercase md:px-2"
               title="Right-click drag or Shift+Drag on the board to orbit freely"
             >
-              <Compass className="h-3 w-3" />
+              <Compass className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Cam</span>
             </span>
             {CAMERA_PRESETS.map((preset) => {
@@ -570,9 +570,9 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
                   type="button"
                   onClick={() => setTilt(preset.tilt)}
                   title={preset.title}
-                  className={`rounded-lg px-2 py-1 font-mono text-[10px] font-semibold transition ${
+                  className={`rounded-xl px-2.5 py-1 font-mono text-[10px] font-black uppercase transition ${
                     isSelected
-                      ? 'bg-amber-500/20 text-amber-300'
+                      ? 'border border-slate-950 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_2px_0_#78350f]'
                       : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                   }`}
                 >
@@ -588,7 +588,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
               <button
                 type="button"
                 onClick={() => setTilt(DEFAULT_TILT)}
-                className="flex items-center gap-1 rounded-lg bg-slate-800 px-1.5 py-1 font-mono text-[10px] text-cyan-300 transition hover:bg-slate-700"
+                className="flex items-center gap-1 rounded-xl bg-slate-800 px-2 py-1 font-mono text-[10px] font-bold text-sky-300 transition hover:bg-slate-700"
                 title="Reset camera to Low 3D default"
               >
                 <RotateCcw className="h-3 w-3" />
@@ -645,14 +645,14 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
         {maxZoom > 1.01 && (
           <div
             onPointerDown={(e) => e.stopPropagation()}
-            className="z-10 flex flex-wrap items-center justify-center gap-0.5 rounded-xl border border-slate-700/80 bg-slate-900/90 p-0.5 shadow-lg backdrop-blur-md md:absolute md:right-3 md:bottom-3 md:gap-1 md:p-1"
+            className="z-10 flex flex-wrap items-center justify-center gap-1 rounded-2xl border-2 border-slate-950/90 bg-slate-900/90 p-1 shadow-[inset_0_1px_0_rgba(148,163,184,0.22),0_3px_0_#020617] backdrop-blur-md md:absolute md:right-3 md:bottom-3"
           >
             {isZoomedIn && (
               <>
                 <button
                   type="button"
                   onClick={() => panBy(dimensions.width * 0.22, 0)}
-                  className="hidden rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white sm:inline-flex"
+                  className="hidden rounded-xl p-1.5 text-slate-200 transition hover:bg-slate-800 hover:text-white sm:inline-flex"
                   title="Pan Left (← / Drag)"
                   aria-label="Pan Left"
                 >
@@ -661,7 +661,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
                 <button
                   type="button"
                   onClick={() => panBy(-dimensions.width * 0.22, 0)}
-                  className="hidden rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white sm:inline-flex"
+                  className="hidden rounded-xl p-1.5 text-slate-200 transition hover:bg-slate-800 hover:text-white sm:inline-flex"
                   title="Pan Right (→ / Drag)"
                   aria-label="Pan Right"
                 >
@@ -670,7 +670,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
                 <button
                   type="button"
                   onClick={handleCenterOnBoardOrLastMove}
-                  className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-cyan-300"
+                  className="rounded-xl p-1.5 text-slate-200 transition hover:bg-slate-800 hover:text-sky-300"
                   title={lastMove ? 'Center on last move' : 'Center board'}
                   aria-label="Center view"
                 >
@@ -684,7 +684,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
               type="button"
               onClick={() => setCamera({ zoom: 1, panX: 0, panY: 0 })}
               disabled={camera.zoom <= 1.02}
-              className="flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[10px] font-semibold text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-40"
+              className="flex items-center gap-1 rounded-xl px-2 py-1 font-mono text-[10px] font-black text-slate-200 uppercase transition hover:bg-slate-800 hover:text-white disabled:opacity-40"
               title="Zoom out to full board (0)"
             >
               <Maximize2 className="h-3 w-3" />
@@ -697,14 +697,14 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
                 zoomAtPoint(camera.zoom / 1.3, dimensions.width / 2, dimensions.height / 2)
               }
               disabled={camera.zoom <= 1.01}
-              className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-40"
+              className="rounded-xl p-1.5 text-slate-200 transition hover:bg-slate-800 hover:text-white disabled:opacity-40"
               title="Zoom Out (-)"
               aria-label="Zoom Out"
             >
               <ZoomOut className="h-3.5 w-3.5" />
             </button>
 
-            <span className="min-w-[34px] text-center font-mono text-[11px] font-semibold text-cyan-300 md:min-w-[38px]">
+            <span className="min-w-[34px] text-center font-mono text-[11px] font-black text-sky-300 md:min-w-[38px]">
               {camera.zoom.toFixed(1)}×
             </span>
 
@@ -714,7 +714,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
                 zoomAtPoint(camera.zoom * 1.3, dimensions.width / 2, dimensions.height / 2)
               }
               disabled={camera.zoom >= maxZoom - 0.01}
-              className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-40"
+              className="rounded-xl p-1.5 text-slate-200 transition hover:bg-slate-800 hover:text-white disabled:opacity-40"
               title="Zoom In (+)"
               aria-label="Zoom In"
             >
@@ -727,7 +727,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
                 zoomAtPoint(maxZoom, dimensions.width / 2, dimensions.height / 2)
               }
               disabled={camera.zoom >= maxZoom - 0.02}
-              className="rounded-lg bg-cyan-500/15 px-2 py-1 font-mono text-[10px] font-semibold text-cyan-300 transition hover:bg-cyan-500/25 disabled:opacity-40"
+              className="rounded-xl border border-slate-950 bg-gradient-to-b from-sky-400 to-blue-600 px-2.5 py-1 font-mono text-[10px] font-black text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_2px_0_#1e3a8a] transition hover:brightness-110 disabled:opacity-40"
               title="Zoom in to 9×9 scale"
             >
               9×9

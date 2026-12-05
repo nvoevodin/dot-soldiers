@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { ChevronRight, Crosshair } from 'lucide-react';
+import { Crosshair, Play, Star } from 'lucide-react';
 import type { BoardEra } from '../types/game';
 import { MenuStageBackdrop } from './MenuStageBackdrop';
 
@@ -35,54 +35,47 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({ era = 'modern', onCo
     >
       {/* Live Animated Battlefield Diorama + Opposing Generals */}
       <MenuStageBackdrop variant="launch" era={era} view="3d" />
-      <div className="tactical-scanlines pointer-events-none fixed inset-0 z-0 opacity-70" />
+      <div className="game-sunburst animate-ds-sunburst pointer-events-none fixed inset-0 z-0 opacity-80" />
+      <div className="tactical-scanlines pointer-events-none fixed inset-0 z-0 opacity-50" />
 
-      {/* Hero Title Plaque Centered Slightly Upper So Low-3D Battlefield & Generals Shine */}
+      {/* Arcade Game Title Emblem Plaque */}
       <div className="relative z-10 -mt-24 flex flex-col items-center text-center sm:-mt-28">
-        <div className="animate-ds-scale-in relative mb-5 flex h-20 w-20 items-center justify-center">
-          <div className="animate-ds-radar-spin absolute inset-0 rounded-full border border-dashed border-cyan-400/50" />
-          <div className="absolute inset-2 rounded-full border border-rose-400/35" />
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-cyan-400/60 bg-slate-900/90 shadow-[0_0_30px_rgba(56,189,248,0.35)]">
-            <Crosshair className="h-6 w-6 text-cyan-400" />
+        {/* Golden Command Medallion Emblem */}
+        <div className="animate-ds-scale-in relative mb-4 flex h-20 w-20 items-center justify-center">
+          <div className="animate-ds-radar-spin absolute inset-0 rounded-full border-2 border-dashed border-amber-300/60" />
+          <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-slate-950 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 shadow-[inset_0_2px_0_rgba(255,255,255,0.65),0_4px_0_#78350f,0_10px_28px_rgba(245,158,11,0.45)]">
+            <Crosshair className="h-8 w-8 stroke-[2.5] text-slate-950" />
           </div>
-          <span className="animate-ds-radar-spin absolute inset-0">
-            <span className="absolute -top-1 left-1/2 h-2 w-2 -translate-x-1/2 rounded-full bg-cyan-300 shadow-[0_0_10px_#38bdf8]" />
-            <span className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rounded-full bg-rose-400 shadow-[0_0_10px_#fb7185]" />
-          </span>
         </div>
 
-        {/* Game Title */}
-        <div className="animate-ds-fade-up" style={{ animationDelay: '150ms' }}>
-          <p className="mb-1.5 font-mono text-[11px] font-semibold tracking-[0.38em] text-cyan-300 uppercase drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
-            Tactical Perimeter Warfare
-          </p>
-          <h1 className="text-4xl font-black tracking-[0.14em] text-white uppercase drop-shadow-[0_4px_24px_rgba(2,6,23,0.95)] sm:text-6xl">
-            Dot <span className="text-cyan-400">Soldiers</span>
+        {/* Chiseled Game Logo + Crimson Studio Ribbon */}
+        <div className="animate-ds-fade-up flex flex-col items-center" style={{ animationDelay: '120ms' }}>
+          <h1 className="game-logo-text text-4xl font-black tracking-[0.08em] text-white uppercase sm:text-6xl">
+            Dot <span className="text-sky-400">Soldiers</span>
           </h1>
-        </div>
 
-        {/* Studio Crest */}
-        <div
-          className="animate-ds-fade-up mt-3.5 flex items-center gap-2.5 rounded-full border border-amber-400/45 bg-slate-950/80 px-4 py-1.5 backdrop-blur-md shadow-[0_0_24px_rgba(251,191,36,0.16)]"
-          style={{ animationDelay: '380ms' }}
-        >
-          <span className="h-2 w-2 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]" />
-          <span className="font-mono text-xs font-bold tracking-[0.22em] text-amber-200 uppercase">
-            by Soviet Nostalgia
-          </span>
-        </div>
-
-        {/* Initialization Progress & Enter Command CTA */}
-        <div
-          className="animate-ds-fade-up mt-7 flex w-64 flex-col items-center sm:w-72"
-          style={{ animationDelay: '580ms' }}
-        >
-          <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
-            <div className="animate-ds-progress h-full w-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-200 to-rose-400" />
+          {/* Studio Attribution Ribbon */}
+          <div className="mt-2.5 inline-flex items-center gap-2 rounded-full border-2 border-slate-950 bg-gradient-to-b from-rose-500 to-red-700 px-4 py-1 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.38),0_3px_0_#4c0519]">
+            <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
+            <span className="font-mono text-[11px] font-black tracking-[0.2em] text-amber-100 uppercase">
+              by Soviet Nostalgia
+            </span>
+            <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
           </div>
-          <div className="game-cut-sm mt-4 inline-flex items-center gap-1.5 border border-cyan-400/45 bg-slate-900/80 px-4 py-1.5 font-mono text-[11px] font-bold tracking-wider text-cyan-200 uppercase backdrop-blur-md transition hover:border-cyan-300 hover:text-white">
-            <span>Click or Press Any Key</span>
-            <ChevronRight className="h-3.5 w-3.5 text-cyan-300" />
+        </div>
+
+        {/* Progress Bar + Glossy Arcade Play CTA */}
+        <div
+          className="animate-ds-fade-up mt-6 flex w-64 flex-col items-center sm:w-72"
+          style={{ animationDelay: '340ms' }}
+        >
+          <div className="h-2 w-full overflow-hidden rounded-full border border-slate-950 bg-slate-900/90 p-0.5 shadow-inner">
+            <div className="animate-ds-progress h-full w-full rounded-full bg-gradient-to-r from-sky-400 via-amber-300 to-lime-400" />
+          </div>
+
+          <div className="arcade-btn arcade-gold mt-4 inline-flex items-center gap-2 rounded-full px-7 py-2.5 text-sm font-black tracking-[0.16em] text-slate-950 uppercase">
+            <Play className="h-4 w-4 fill-slate-950" />
+            <span>Tap to Enter</span>
           </div>
         </div>
       </div>
