@@ -108,9 +108,9 @@ function buildProcessedSprite(
           const b = data[p + 2];
           const maxC = Math.max(r, g, b);
           const isWarmSkin = r - b > 26 && g > 56 && r > 98;
-          const isLowerBoot = y > h * 0.8;
+          const isLowerBoot = y > h * 0.72;
 
-          if (!isWarmSkin && maxC >= 18 && maxC <= 145) {
+          if (!isWarmSkin && !isLowerBoot && maxC >= 24 && maxC <= 145) {
             const t = maxC / 145;
             const lifted = 0.24 + 0.76 * Math.pow(t, 0.54);
             const targetR = Math.min(255, Math.round(lifted * 238 + 20));
@@ -400,7 +400,7 @@ export function getProcessedSprite(path: string): ProcessedSprite | null {
   const img = new Image();
   img.onload = () => {
     const processed = buildProcessedSprite(img, {
-      liftRedVisibility: path.includes('soldier-red'),
+      liftRedVisibility: path.endsWith('/soldier-red.png'),
     });
     if (processed) {
       entry!.sprite = processed;
