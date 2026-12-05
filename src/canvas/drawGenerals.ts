@@ -180,7 +180,7 @@ function drawFallbackVectorGeneral(
   ctx.restore();
 }
 
-function drawSingleGeneral(
+export function drawSingleGeneral(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,

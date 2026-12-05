@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   BookOpen,
   Bot,
@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { TrackInfo } from '../audio/music';
 import type { BoardEra, BoardSize, BoardView, GameMode } from '../types/game';
+import { MenuStageBackdrop } from './MenuStageBackdrop';
 
 interface MainMenuProps {
   selectedSize: BoardSize;
@@ -117,28 +118,19 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onStartMatch,
 }) => {
   const activeSizeMeta = SIZE_OPTIONS.find((s) => s.size === selectedSize);
+  const [commandPulseAt, setCommandPulseAt] = useState(0);
+  const pulseGeneral = () => setCommandPulseAt(Date.now());
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-y-auto bg-[#040812] px-4 py-8 text-slate-100 select-none">
-      {/* Atmospheric Tactical Grid & Radar Backdrop */}
-      <div
-        className="pointer-events-none fixed inset-0 opacity-20"
-        style={{
-          backgroundImage:
-            'linear-gradient(to right, rgba(56,189,248,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(56,189,248,0.18) 1px, transparent 1px)',
-          backgroundSize: '44px 44px',
-          maskImage: 'radial-gradient(circle at center, black 15%, transparent 78%)',
-        }}
+    <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-y-auto bg-[#03060c] px-4 py-8 text-slate-100 select-none">
+      {/* Live Animated Battlefield Diorama & Flanking Generals */}
+      <MenuStageBackdrop
+        variant="menu"
+        era={selectedEra}
+        view={selectedView}
+        commandPulseAt={commandPulseAt}
       />
-      <div className="tactical-scanlines pointer-events-none fixed inset-0" />
-      <div className="pointer-events-none fixed top-1/3 left-1/4 h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-500/12 blur-[120px]" />
-      <div className="pointer-events-none fixed right-1/4 bottom-1/4 h-80 w-80 translate-x-1/2 translate-y-1/2 rounded-full bg-rose-500/12 blur-[120px]" />
-
-      {/* Decorative Ambient Radar Rings */}
-      <div className="pointer-events-none fixed inset-0 flex items-center justify-center overflow-hidden">
-        <div className="animate-ds-radar-spin h-[620px] w-[620px] rounded-full border border-dashed border-cyan-500/10" />
-        <div className="absolute h-[420px] w-[420px] rounded-full border border-rose-500/10" />
-      </div>
+      <div className="tactical-scanlines pointer-events-none fixed inset-0 z-0 opacity-75" />
 
       {/* Top-Right Floating Audio / Manual Pills */}
       <div className="fixed top-4 right-4 z-20 flex items-center gap-1.5">
@@ -227,7 +219,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         </div>
 
         {/* Game Menu Panel */}
-        <div className="game-cut w-full border border-slate-700/70 bg-slate-900/80 p-5 shadow-[0_0_60px_rgba(8,145,178,0.14)] backdrop-blur-xl sm:p-6">
+        <div className="game-cut w-full border border-slate-700/75 bg-slate-950/76 p-5 shadow-[0_0_70px_rgba(8,145,178,0.18)] backdrop-blur-xl sm:p-6">
           {/* Combat Mode Stack */}
           <div className="space-y-1.5">
             {MODE_OPTIONS.map((opt) => {
@@ -255,7 +247,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 <button
                   key={opt.mode}
                   type="button"
-                  onClick={() => onSelectMode(opt.mode)}
+                  onClick={() => {
+                    pulseGeneral();
+                    onSelectMode(opt.mode);
+                  }}
                   className={`game-cut-sm group flex w-full items-center justify-between border px-3.5 py-2.5 text-left transition ${
                     active
                       ? activeClasses
@@ -380,7 +375,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               <div className="grid flex-1 grid-cols-2 gap-1.5">
                 <button
                   type="button"
-                  onClick={() => onSelectEra('modern')}
+                  onClick={() => {
+                    pulseGeneral();
+                    onSelectEra('modern');
+                  }}
                   className={`game-cut-sm flex items-center justify-center gap-1.5 border py-1.5 font-mono text-xs font-bold uppercase transition ${
                     selectedEra === 'modern'
                       ? 'border-sky-400/80 bg-sky-500/20 text-sky-200'
@@ -392,7 +390,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onSelectEra('classic')}
+                  onClick={() => {
+                    pulseGeneral();
+                    onSelectEra('classic');
+                  }}
                   className={`game-cut-sm flex items-center justify-center gap-1.5 border py-1.5 font-mono text-xs font-bold uppercase transition ${
                     selectedEra === 'classic'
                       ? 'border-amber-400/80 bg-amber-500/20 text-amber-200'

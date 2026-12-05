@@ -14,7 +14,7 @@ import {
   drawBattlefieldGenerals,
   getGeneralLaunchAnchor,
 } from './drawGenerals';
-import { getProcessedSprite } from './spriteLoader';
+import { getBattlefieldGroundCanvas, getProcessedSprite } from './spriteLoader';
 
 const SOLDIER_SPRITE_PATHS: Record<BoardEra, Record<Player, string>> = {
   modern: {
@@ -64,7 +64,7 @@ export interface RenderBoardParams {
   now: number;
 }
 
-const TEAM_COLORS = {
+export const TEAM_COLORS = {
   blue: {
     primary: '#7dd3fc',
     bright: '#f0f9ff',
@@ -81,19 +81,19 @@ const TEAM_COLORS = {
     ring: 'rgba(125, 211, 252, 0.9)',
   },
   red: {
-    primary: '#e11d48',
-    bright: '#fb7185',
-    mid: '#9f1239',
-    dark: '#2a0612',
-    visor: '#ffe4e6',
-    pedTop: '#16040a',
-    pedInner: '#0d0206',
+    primary: '#fb7185',
+    bright: '#ffe4e6',
+    mid: '#ef4444',
+    dark: '#991b1b',
+    visor: '#fecdd3',
+    pedTop: '#9f1239',
+    pedInner: '#be123c',
     pedOuter: '#4c0519',
-    fillAlpha: 'rgba(225, 29, 72, 0.17)',
-    borderAlpha: 'rgba(225, 29, 72, 0.65)',
-    link: 'rgba(225, 29, 72, 0.66)',
-    linkGlow: 'rgba(159, 18, 57, 0.28)',
-    ring: 'rgba(225, 29, 72, 0.88)',
+    fillAlpha: 'rgba(244, 63, 94, 0.20)',
+    borderAlpha: 'rgba(251, 113, 133, 0.72)',
+    link: 'rgba(251, 113, 133, 0.72)',
+    linkGlow: 'rgba(225, 29, 72, 0.30)',
+    ring: 'rgba(251, 113, 133, 0.92)',
   },
 } as const;
 
@@ -360,7 +360,7 @@ function drawDisarmedRifleProp(
  * Renders a realistic digitally painted miniature tactical trooper standing on its base ring
  * (with fallback to crisp vector icon when zoomed out tiny).
  */
-function drawRealisticSoldierUnit(
+export function drawRealisticSoldierUnit(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -849,7 +849,7 @@ function draw3DSoldier(
   ctx.restore();
 }
 
-function draw3DCommandTableSlab(
+export function draw3DCommandTableSlab(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
@@ -1003,16 +1003,74 @@ function drawMinimap(
 }
 
 /**
- * Draws very subtle battlefield terrain (soft elevation contours, winding valley river,
- * ridge shading, and micro-features) directly beneath the grid lines in both 2D and 3D views.
- * Opacities are intentionally muted so the grid intersections and units always dominate.
+ * Maps one triangle from the source ground canvas onto destination 2D/3D screen points.
  */
-function drawSubtleTerrain(
+function drawTexturedTriangle(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLCanvasElement,
+  sx0: number,
+  sy0: number,
+  sx1: number,
+  sy1: number,
+  sx2: number,
+  sy2: number,
+  dx0: number,
+  dy0: number,
+  dx1: number,
+  dy1: number,
+  dx2: number,
+  dy2: number
+): void {
+  const denom = sx0 * (sy2 - sy1) - sx1 * sy2 + sx2 * sy1 + (sx1 - sx2) * sy0;
+  if (Math.abs(denom) < 1e-6) return;
+
+  // Slightly expand vertices away from centroid by 0.45px to eliminate seam anti-aliasing gaps
+  const cx = (dx0 + dx1 + dx2) / 3;
+  const cy = (dy0 + dy1 + dy2) / 3;
+  const pad = (x: number, y: number) => {
+    const lx = x - cx;
+    const ly = y - cy;
+    const len = Math.hypot(lx, ly) || 1;
+    return [x + (lx / len) * 0.45, y + (ly / len) * 0.45] as const;
+  };
+  const [p0x, p0y] = pad(dx0, dy0);
+  const [p1x, p1y] = pad(dx1, dy1);
+  const [p2x, p2y] = pad(dx2, dy2);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(p0x, p0y);
+  ctx.lineTo(p1x, p1y);
+  ctx.lineTo(p2x, p2y);
+  ctx.closePath();
+  ctx.clip();
+
+  const m11 = -(sy0 * (dx2 - dx1) - sy1 * dx2 + sy2 * dx1 + (sy1 - sy2) * dx0) / denom;
+  const m12 = (sy1 * dy2 + sy0 * (dy1 - dy2) - sy2 * dy1 + (sy2 - sy1) * dy0) / denom;
+  const m21 = (sx0 * (dx2 - dx1) - sx1 * dx2 + sx2 * dx1 + (sx1 - sx2) * dx0) / denom;
+  const m22 = -(sx1 * dy2 + sx0 * (dy1 - dy2) - sx2 * dy1 + (sx2 - sx1) * dy0) / denom;
+  const dx = (sx0 * (sy2 * dx1 - sy1 * dx2) + sy0 * (sx1 * dx2 - sx2 * dx1) + (sx2 * sy1 - sx1 * sy2) * dx0) / denom;
+  const dy = (sx0 * (sy2 * dy1 - sy1 * dy2) + sy0 * (sx1 * dy2 - sx2 * dy1) + (sx2 * sy1 - sx1 * sy2) * dy0) / denom;
+
+  ctx.transform(m11, m12, m21, m22, dx, dy);
+  ctx.drawImage(img, 0, 0);
+  ctx.restore();
+}
+
+/**
+ * Renders an authentic realistic ground battlefield surface (earth, muddy tracks, meadow turf,
+ * shallow craters & stones) directly beneath the grid in both 2D and 3D views without obscuring grid lines.
+ */
+export function drawBattlefieldGroundTerrain(
   ctx: CanvasRenderingContext2D,
   layout: BoardLayout,
+  view: BoardView,
   era: BoardEra,
   proj: (fx: number, fy: number) => ProjectedPoint
 ): void {
+  const groundTex = getBattlefieldGroundCanvas(era);
+  if (!groundTex) return;
+
   const bPt = (u: number, v: number) =>
     proj(layout.originX + u * layout.boardSpan, layout.originY + v * layout.boardSpan);
 
@@ -1030,129 +1088,82 @@ function drawSubtleTerrain(
   ctx.closePath();
   ctx.clip();
 
-  // 1. Subtle ground field tone wash
-  const fieldCenter = bPt(0.5, 0.5);
-  const fieldRadius = Math.max(layout.boardSpan * 0.72, 60);
-  const fieldGrad = ctx.createRadialGradient(
-    fieldCenter.x,
-    fieldCenter.y,
-    fieldRadius * 0.1,
-    fieldCenter.x,
-    fieldCenter.y,
-    fieldRadius
-  );
-  if (era === 'classic') {
-    fieldGrad.addColorStop(0, 'rgba(66, 86, 52, 0.13)');
-    fieldGrad.addColorStop(0.6, 'rgba(54, 62, 42, 0.08)');
-    fieldGrad.addColorStop(1, 'rgba(28, 24, 18, 0.04)');
+  // Keep opacity controlled so realistic soil/turf grounds the battle without interfering with grid lines
+  ctx.globalAlpha = view === '3d' ? 0.68 : 0.62;
+
+  if (view === '2d') {
+    ctx.drawImage(groundTex, layout.originX, layout.originY, layout.boardSpan, layout.boardSpan);
   } else {
-    fieldGrad.addColorStop(0, 'rgba(20, 48, 60, 0.14)');
-    fieldGrad.addColorStop(0.65, 'rgba(15, 34, 46, 0.08)');
-    fieldGrad.addColorStop(1, 'rgba(9, 17, 31, 0.03)');
-  }
-  ctx.fillStyle = fieldGrad;
-  ctx.fillRect(
-    Math.min(fTL.x, fBL.x) - 20,
-    Math.min(fTL.y, fTR.y) - 20,
-    Math.max(fTR.x, fBR.x) - Math.min(fTL.x, fBL.x) + 40,
-    Math.max(fBL.y, fBR.y) - Math.min(fTL.y, fTR.y) + 40
-  );
-
-  // 2. Subtle Winding Valley River / Stream crossing diagonally
-  const riverSteps = 28;
-  const upperBank: ProjectedPoint[] = [];
-  const lowerBank: ProjectedPoint[] = [];
-  for (let i = 0; i <= riverSteps; i++) {
-    const u = -0.04 + (i / riverSteps) * 1.08;
-    const centerV =
-      0.66 - u * 0.32 + Math.sin(u * Math.PI * 2.1 + 0.4) * 0.065 + Math.cos(u * 9.0) * 0.015;
-    const halfW = 0.022 + 0.008 * Math.sin(u * 6.2);
-    upperBank.push(bPt(u, centerV - halfW));
-    lowerBank.push(bPt(u, centerV + halfW));
-  }
-
-  ctx.beginPath();
-  upperBank.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-  for (let i = lowerBank.length - 1; i >= 0; i--) {
-    ctx.lineTo(lowerBank[i].x, lowerBank[i].y);
-  }
-  ctx.closePath();
-  ctx.fillStyle = era === 'classic' ? 'rgba(56, 118, 152, 0.11)' : 'rgba(14, 116, 144, 0.12)';
-  ctx.fill();
-
-  ctx.strokeStyle = era === 'classic' ? 'rgba(147, 197, 253, 0.075)' : 'rgba(56, 189, 248, 0.075)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  upperBank.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-  ctx.stroke();
-
-  // Subtle central ford / bridge crossing hint around mid-river
-  const fordA = bPt(0.47, 0.475);
-  const fordB = bPt(0.53, 0.525);
-  ctx.strokeStyle = era === 'classic' ? 'rgba(217, 179, 110, 0.13)' : 'rgba(148, 163, 184, 0.12)';
-  ctx.lineWidth = Math.max(2, layout.step * 0.12 * fordA.scale);
-  ctx.beginPath();
-  ctx.moveTo(fordA.x, fordA.y);
-  ctx.lineTo(fordB.x, fordB.y);
-  ctx.stroke();
-
-  // 3. Soft Topographic Hills & Concentric Elevation Contours
-  const hills = [
-    { cu: 0.25, cv: 0.27, rx: 0.18, ry: 0.14, rot: -0.35, seed: 1.1 },
-    { cu: 0.76, cv: 0.74, rx: 0.19, ry: 0.15, rot: 0.45, seed: 2.7 },
-    { cu: 0.78, cv: 0.21, rx: 0.12, ry: 0.09, rot: 0.2, seed: 4.3 },
-    { cu: 0.21, cv: 0.80, rx: 0.13, ry: 0.10, rot: -0.2, seed: 5.8 },
-  ];
-
-  const ringStroke =
-    era === 'classic' ? 'rgba(214, 180, 120, 0.085)' : 'rgba(103, 232, 249, 0.068)';
-  const hillFill =
-    era === 'classic' ? 'rgba(84, 108, 62, 0.045)' : 'rgba(34, 82, 92, 0.045)';
-
-  for (const h of hills) {
-    const cosR = Math.cos(h.rot);
-    const sinR = Math.sin(h.rot);
-
-    for (let level = 0; level < 4; level++) {
-      const s = 1 - level * 0.22;
-      const pts = 24;
-      ctx.beginPath();
-      for (let i = 0; i <= pts; i++) {
-        const theta = (i / pts) * Math.PI * 2;
-        const wobble =
-          1 +
-          0.11 * Math.sin(theta * 3 + h.seed) +
-          0.06 * Math.cos(theta * 5 - h.seed * 1.4);
-        const lx = Math.cos(theta) * h.rx * s * wobble;
-        const ly = Math.sin(theta) * h.ry * s * wobble;
-        const u = h.cu + lx * cosR - ly * sinR;
-        const v = h.cv + lx * sinR + ly * cosR;
-        const pt = bPt(u, v);
-        if (i === 0) ctx.moveTo(pt.x, pt.y);
-        else ctx.lineTo(pt.x, pt.y);
+    const segs = 8;
+    const tw = groundTex.width;
+    const th = groundTex.height;
+    const pts: ProjectedPoint[][] = [];
+    for (let r = 0; r <= segs; r++) {
+      const rowPts: ProjectedPoint[] = [];
+      const v = r / segs;
+      for (let c = 0; c <= segs; c++) {
+        const u = c / segs;
+        rowPts.push(bPt(u, v));
       }
-      ctx.closePath();
-      ctx.fillStyle = hillFill;
-      ctx.fill();
-      ctx.strokeStyle = ringStroke;
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      pts.push(rowPts);
+    }
+
+    for (let r = 0; r < segs; r++) {
+      const sy0 = (r / segs) * th;
+      const sy1 = ((r + 1) / segs) * th;
+      for (let c = 0; c < segs; c++) {
+        const sx0 = (c / segs) * tw;
+        const sx1 = ((c + 1) / segs) * tw;
+        const p00 = pts[r][c];
+        const p10 = pts[r][c + 1];
+        const p11 = pts[r + 1][c + 1];
+        const p01 = pts[r + 1][c];
+
+        drawTexturedTriangle(
+          ctx,
+          groundTex,
+          sx0,
+          sy0,
+          sx1,
+          sy0,
+          sx1,
+          sy1,
+          p00.x,
+          p00.y,
+          p10.x,
+          p10.y,
+          p11.x,
+          p11.y
+        );
+        drawTexturedTriangle(
+          ctx,
+          groundTex,
+          sx0,
+          sy0,
+          sx1,
+          sy1,
+          sx0,
+          sy1,
+          p00.x,
+          p00.y,
+          p11.x,
+          p11.y,
+          p01.x,
+          p01.y
+        );
+      }
     }
   }
 
-  // 4. Faint Battlefield Micro-Stipples / Trench & Woodland Ticks
-  const dotColor =
-    era === 'classic' ? 'rgba(163, 184, 128, 0.09)' : 'rgba(148, 163, 184, 0.075)';
-  ctx.fillStyle = dotColor;
-  for (let i = 0; i < 36; i++) {
-    const u = ((i * 37 + 13) % 94) / 100 + 0.03;
-    const v = ((i * 53 + 29) % 94) / 100 + 0.03;
-    const pt = bPt(u, v);
-    const rDot = Math.max(0.9, 1.5 * pt.scale);
-    ctx.beginPath();
-    ctx.arc(pt.x, pt.y, rDot, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  // Soft dark tactical scrim so intersections & links read cleanly across every earth/grass patch
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = era === 'classic' ? 'rgba(8, 12, 18, 0.24)' : 'rgba(6, 11, 22, 0.28)';
+  ctx.fillRect(
+    Math.min(fTL.x, fBL.x) - 10,
+    Math.min(fTL.y, fTR.y) - 10,
+    Math.max(fTR.x, fBR.x) - Math.min(fTL.x, fBL.x) + 20,
+    Math.max(fBL.y, fBR.y) - Math.min(fTL.y, fTR.y) + 20
+  );
 
   ctx.restore();
 }
@@ -1245,8 +1256,8 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
     ctx.restore();
   }
 
-  // 1B. Subtle Topographic Battlefield Terrain Under Grid
-  drawSubtleTerrain(ctx, layout, era, proj);
+  // 1B. Realistic Ground Battlefield Surface Under Grid
+  drawBattlefieldGroundTerrain(ctx, layout, view, era, proj);
 
   // 2. Territory Polygons (shaded enclosed zones, fading in as closing soldier arrives)
   for (const territory of territories) {
@@ -1292,7 +1303,7 @@ export function renderTacticalBoard(params: RenderBoardParams): void {
 
   // 3. Tactical Grid Lines
   ctx.save();
-  ctx.strokeStyle = view === '3d' ? 'rgba(148, 163, 184, 0.2)' : 'rgba(148, 163, 184, 0.16)';
+  ctx.strokeStyle = view === '3d' ? 'rgba(186, 204, 224, 0.26)' : 'rgba(186, 204, 224, 0.22)';
   ctx.lineWidth = 1;
   for (let r = minVisibleR; r <= maxVisibleR; r++) {
     const y = layout.originY + r * layout.step;

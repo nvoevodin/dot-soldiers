@@ -307,7 +307,7 @@ export default function App() {
   const canHumanInteract = !gameState.gameOver && !isAITurn;
 
   if (screen === 'launch') {
-    return <LaunchScreen onComplete={handleEnterMenu} />;
+    return <LaunchScreen era={boardEra} onComplete={handleEnterMenu} />;
   }
 
   if (screen === 'menu') {
