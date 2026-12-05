@@ -31,14 +31,14 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({ era = 'modern', onCo
       role="button"
       tabIndex={0}
       aria-label="Enter Dot Soldiers Main Menu"
-      className="relative flex min-h-screen w-full cursor-pointer flex-col items-center justify-center overflow-hidden bg-[#03060c] px-6 text-slate-100 select-none"
+      className="relative flex min-h-[100dvh] w-full cursor-pointer flex-col items-center justify-center overflow-hidden bg-[#03060c] px-4 text-slate-100 select-none sm:px-6"
     >
       {/* Live Animated Battlefield Diorama + Opposing Generals */}
       <MenuStageBackdrop variant="launch" era={era} view="3d" />
       <div className="tactical-scanlines pointer-events-none fixed inset-0 z-0 opacity-70" />
 
       {/* Hero Title Plaque Centered Slightly Upper So Low-3D Battlefield & Generals Shine */}
-      <div className="relative z-10 -mt-20 flex flex-col items-center text-center sm:-mt-28">
+      <div className="relative z-10 -mt-24 flex flex-col items-center text-center sm:-mt-28">
         <div className="animate-ds-scale-in relative mb-5 flex h-20 w-20 items-center justify-center">
           <div className="animate-ds-radar-spin absolute inset-0 rounded-full border border-dashed border-cyan-400/50" />
           <div className="absolute inset-2 rounded-full border border-rose-400/35" />

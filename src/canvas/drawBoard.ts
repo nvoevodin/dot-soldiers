@@ -1119,8 +1119,8 @@ function drawMinimap(
 ): void {
   if (layout.zoom <= 1.04) return;
 
-  const mapSize = 76;
-  const margin = 12;
+  const mapSize = width < 440 ? 52 : 76;
+  const margin = width < 440 ? 8 : 12;
   const mx = margin;
   const my = height - mapSize - margin;
 

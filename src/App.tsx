@@ -341,32 +341,33 @@ export default function App() {
   const latestEvent = events[0];
 
   return (
-    <div className="relative flex min-h-screen flex-col bg-[#040812] text-slate-100 lg:h-screen lg:overflow-hidden">
+    <div className="relative flex h-[100dvh] flex-col overflow-hidden bg-[#040812] text-slate-100">
       <div className="tactical-scanlines pointer-events-none fixed inset-0 z-0 opacity-60" />
 
       {/* Top Game Versus Scoreboard HUD */}
-      <header className="relative z-10 px-2.5 pt-2.5 pb-1.5 sm:px-5">
-        <div className="mx-auto grid max-w-[1480px] grid-cols-2 items-stretch gap-2 lg:grid-cols-[1fr_auto_1fr]">
+      <header className="relative z-10 px-2 pt-1.5 pb-1 sm:px-5 sm:pt-2.5 sm:pb-1.5">
+        <div className="mx-auto grid max-w-[1480px] grid-cols-2 items-stretch gap-1.5 sm:gap-2 lg:grid-cols-[1fr_auto_1fr]">
           {/* Blue Vanguard Score Plate */}
           <div
-            className={`game-cut-sm flex items-center justify-between border px-3.5 py-2 transition ${
+            className={`game-cut-sm flex items-center justify-between border px-2.5 py-1.5 transition sm:px-3.5 sm:py-2 ${
               !gameState.gameOver && gameState.activePlayer === 'blue'
                 ? 'border-cyan-400/80 bg-gradient-to-r from-cyan-950/70 via-slate-900/90 to-slate-900/80 shadow-[0_0_24px_rgba(56,189,248,0.18)]'
                 : 'border-slate-800/90 bg-slate-900/70'
             }`}
           >
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <span
-                className={`h-3 w-3 rounded-full bg-cyan-400 ${
+                className={`h-2.5 w-2.5 rounded-full bg-cyan-400 sm:h-3 sm:w-3 ${
                   !gameState.gameOver && gameState.activePlayer === 'blue'
                     ? 'animate-pulse shadow-[0_0_12px_#38bdf8]'
                     : 'opacity-50'
                 }`}
               />
               <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs font-extrabold tracking-wider text-cyan-300 uppercase">
-                    Blue Vanguard
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-[11px] font-extrabold tracking-wider text-cyan-300 uppercase sm:text-xs">
+                    <span className="sm:hidden">Blue</span>
+                    <span className="hidden sm:inline">Blue Vanguard</span>
                   </span>
                   {!gameState.gameOver && gameState.activePlayer === 'blue' && (
                     <span className="hidden rounded bg-cyan-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-cyan-200 sm:inline">
@@ -374,35 +375,38 @@ export default function App() {
                     </span>
                   )}
                 </div>
-                <p className="font-mono text-[10px] text-slate-400">
-                  {gameState.activeCounts.blue} active units
+                <p className="font-mono text-[9px] text-slate-400 sm:text-[10px]">
+                  {gameState.activeCounts.blue} <span className="hidden sm:inline">active </span>units
                 </p>
               </div>
             </div>
             <div className="text-right">
-              <span className="font-mono text-2xl font-black text-white">
+              <span className="font-mono text-lg font-black text-white sm:text-2xl">
                 {String(gameState.scores.blue).padStart(2, '0')}
               </span>
-              <span className="block font-mono text-[9px] tracking-widest text-cyan-400/80 uppercase">
+              <span className="hidden font-mono text-[9px] tracking-widest text-cyan-400/80 uppercase sm:block">
                 PTS
               </span>
             </div>
           </div>
 
           {/* Center Match Plaque & Quick Game Utility Bar */}
-          <div className="game-cut-sm col-span-2 order-first flex flex-wrap items-center justify-between gap-2 border border-slate-700/80 bg-slate-900/90 px-3 py-1.5 backdrop-blur-md lg:col-span-1 lg:order-none lg:justify-center">
-            <div className="flex items-center gap-2 pr-1">
-              <Crosshair className="h-4 w-4 text-cyan-400" />
+          <div className="game-cut-sm col-span-2 order-first flex flex-wrap items-center justify-between gap-1.5 border border-slate-700/80 bg-slate-900/90 px-2 py-1 backdrop-blur-md sm:gap-2 sm:px-3 sm:py-1.5 lg:col-span-1 lg:order-none lg:justify-center">
+            <div className="flex items-center gap-1.5 pr-1 sm:gap-2">
+              <Crosshair className="h-3.5 w-3.5 text-cyan-400 sm:h-4 sm:w-4" />
               <div className="leading-tight">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-mono text-xs font-black tracking-wider text-white uppercase">
+                  <span className="hidden font-mono text-xs font-black tracking-wider text-white uppercase sm:inline">
                     Dot Soldiers
                   </span>
                   <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
                     T{gameState.moveCount + 1}
                   </span>
+                  <span className="font-mono text-[10px] text-slate-400 sm:hidden">
+                    {gameState.size}×{gameState.size}
+                  </span>
                 </div>
-                <p className="font-mono text-[9px] tracking-wider text-slate-400 uppercase">
+                <p className="hidden font-mono text-[9px] tracking-wider text-slate-400 uppercase sm:block">
                   {BOARD_LABELS[gameState.size]} · {MODE_LABELS[gameState.mode]}
                 </p>
               </div>
@@ -414,7 +418,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleReturnToMenu}
-                className="flex items-center gap-1 rounded-md border border-slate-700/80 bg-slate-950/80 px-2 py-1 font-mono text-[11px] font-semibold text-slate-200 transition hover:border-cyan-400/60 hover:text-white"
+                className="flex items-center gap-1 rounded-md border border-slate-700/80 bg-slate-950/80 px-1.5 py-1 font-mono text-[10px] font-semibold text-slate-200 transition hover:border-cyan-400/60 hover:text-white sm:px-2 sm:text-[11px]"
                 title="Return to Main Menu"
               >
                 <ArrowLeft className="h-3 w-3 text-cyan-400" />
@@ -450,7 +454,7 @@ export default function App() {
                   title="3D Command Table"
                 >
                   <Box className="h-3 w-3" />
-                  <span>3D Tilt</span>
+                  <span>3D</span>
                 </button>
               </div>
 
@@ -469,7 +473,8 @@ export default function App() {
                   }`}
                   title="Modern Tactical Troops"
                 >
-                  Modern
+                  <span className="sm:hidden">Mod</span>
+                  <span className="hidden sm:inline">Modern</span>
                 </button>
                 <button
                   type="button"
@@ -481,14 +486,15 @@ export default function App() {
                   }`}
                   title="Classic 17–18th Century Generals & Musketeers"
                 >
-                  Classic
+                  <span className="sm:hidden">Cls</span>
+                  <span className="hidden sm:inline">Classic</span>
                 </button>
               </div>
 
               <button
                 type="button"
                 onClick={handleCopyShareLink}
-                className="rounded-md border border-slate-800 bg-slate-950/80 p-1.5 text-slate-300 transition hover:border-slate-700 hover:text-white"
+                className="hidden rounded-md border border-slate-800 bg-slate-950/80 p-1.5 text-slate-300 transition hover:border-slate-700 hover:text-white sm:inline-flex"
                 title={linkCopied ? 'Copied match link!' : 'Copy shareable match URL'}
                 aria-label="Share match link"
               >
@@ -519,7 +525,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => music.nextTrack()}
-                  className="ml-0.5 rounded-md border border-slate-800 bg-slate-950/80 p-1 text-slate-400 transition hover:border-slate-700 hover:text-white"
+                  className="ml-0.5 hidden rounded-md border border-slate-800 bg-slate-950/80 p-1 text-slate-400 transition hover:border-slate-700 hover:text-white sm:inline-flex"
                   aria-label="Next 8-bit track"
                   title={`Next track (now: ${trackInfo.title})`}
                 >
@@ -530,7 +536,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSoundEnabled((s) => !s)}
-                className={`rounded-md border p-1.5 transition ${
+                className={`rounded-md border p-1 transition sm:p-1.5 ${
                   soundEnabled
                     ? 'border-slate-800 bg-slate-950/80 text-cyan-300 hover:border-slate-700'
                     : 'border-slate-800 bg-slate-950/40 text-slate-500'
@@ -538,13 +544,15 @@ export default function App() {
                 aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
                 title={soundEnabled ? 'SFX On' : 'SFX Muted'}
               >
-                {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                {soundEnabled ? <Volume2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" /> : <VolumeX className="h-3 w-3 sm:h-3.5 sm:w-3.5" />}
               </button>
 
               <button
                 type="button"
                 onClick={() => setRulesOpen(true)}
-                className="flex items-center gap-1 rounded-md border border-slate-800 bg-slate-950/80 px-2 py-1 font-mono text-[10px] font-bold text-slate-200 transition hover:border-cyan-500/50 hover:text-white"
+                className="flex items-center gap-1 rounded-md border border-slate-800 bg-slate-950/80 p-1 font-mono text-[10px] font-bold text-slate-200 transition hover:border-cyan-500/50 hover:text-white sm:px-2 sm:py-1"
+                title="Field Manual & Rules"
+                aria-label="Rules"
               >
                 <BookOpen className="h-3 w-3 text-cyan-400" />
                 <span className="hidden sm:inline">Rules</span>
@@ -554,39 +562,40 @@ export default function App() {
 
           {/* Red Syndicate / AI Score Plate */}
           <div
-            className={`game-cut-sm flex items-center justify-between border px-3.5 py-2 transition ${
+            className={`game-cut-sm flex items-center justify-between border px-2.5 py-1.5 transition sm:px-3.5 sm:py-2 ${
               !gameState.gameOver && gameState.activePlayer === 'red'
                 ? 'border-rose-400/80 bg-gradient-to-l from-rose-950/70 via-slate-900/90 to-slate-900/80 shadow-[0_0_24px_rgba(244,63,94,0.18)]'
                 : 'border-slate-800/90 bg-slate-900/70'
             }`}
           >
             <div>
-              <span className="font-mono text-2xl font-black text-white">
+              <span className="font-mono text-lg font-black text-white sm:text-2xl">
                 {String(gameState.scores.red).padStart(2, '0')}
               </span>
-              <span className="block font-mono text-[9px] tracking-widest text-rose-400/80 uppercase">
+              <span className="hidden font-mono text-[9px] tracking-widest text-rose-400/80 uppercase sm:block">
                 PTS
               </span>
             </div>
 
-            <div className="flex items-center gap-2.5 text-right">
+            <div className="flex items-center gap-2 text-right">
               <div>
-                <div className="flex items-center justify-end gap-2">
+                <div className="flex items-center justify-end gap-1.5">
                   {!gameState.gameOver && gameState.activePlayer === 'red' && (
                     <span className="hidden rounded bg-rose-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-rose-200 sm:inline">
                       {isAITurn ? 'THINKING' : 'YOUR MOVE'}
                     </span>
                   )}
-                  <span className="font-mono text-xs font-extrabold tracking-wider text-rose-300 uppercase">
-                    {RED_TEAM_LABELS[gameState.mode]}
+                  <span className="font-mono text-[11px] font-extrabold tracking-wider text-rose-300 uppercase sm:text-xs">
+                    <span className="sm:hidden">{gameState.mode === 'pvp' ? 'Red' : 'Red AI'}</span>
+                    <span className="hidden sm:inline">{RED_TEAM_LABELS[gameState.mode]}</span>
                   </span>
                 </div>
-                <p className="font-mono text-[10px] text-slate-400">
-                  {gameState.activeCounts.red} active units
+                <p className="font-mono text-[9px] text-slate-400 sm:text-[10px]">
+                  {gameState.activeCounts.red} <span className="hidden sm:inline">active </span>units
                 </p>
               </div>
               <span
-                className={`h-3 w-3 rounded-full bg-rose-400 ${
+                className={`h-2.5 w-2.5 rounded-full bg-rose-400 sm:h-3 sm:w-3 ${
                   !gameState.gameOver && gameState.activePlayer === 'red'
                     ? 'animate-pulse shadow-[0_0_12px_#fb7185]'
                     : 'opacity-50'
@@ -598,8 +607,8 @@ export default function App() {
       </header>
 
       {/* Full-Width Battlefield Arena */}
-      <main className="relative z-10 mx-auto flex w-full max-w-[1480px] flex-1 flex-col px-2.5 pb-2.5 sm:px-5 lg:min-h-0">
-        <section className="relative flex min-h-[360px] flex-1 items-center justify-center sm:min-h-[480px] lg:min-h-0">
+      <main className="relative z-10 mx-auto flex min-h-0 w-full max-w-[1480px] flex-1 flex-col px-1.5 pb-1.5 sm:px-5 sm:pb-2.5">
+        <section className="relative flex min-h-0 flex-1 items-center justify-center">
           <TacticalBoardCanvas
             size={gameState.size}
             view={boardView}
@@ -668,10 +677,10 @@ export default function App() {
         </section>
 
         {/* Bottom Floating Tactical Action Dock + Live Radio Ticker */}
-        <footer className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+        <footer className="mt-1 flex flex-col gap-1.5 sm:mt-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
           {/* Live 1-line Radio Comms Ticker */}
           <div
-            className={`game-cut-sm flex max-w-full items-center gap-2 border px-3 py-1.5 font-mono text-[11px] sm:max-w-md ${
+            className={`game-cut-sm flex w-full items-center gap-2 border px-2.5 py-1 font-mono text-[10px] sm:max-w-md sm:px-3 sm:py-1.5 sm:text-[11px] ${
               latestEvent?.tone === 'capture'
                 ? 'border-amber-500/50 bg-amber-500/10 text-amber-200'
                 : latestEvent?.tone === 'blue'
@@ -681,12 +690,12 @@ export default function App() {
                     : 'border-slate-800 bg-slate-900/80 text-slate-400'
             }`}
           >
-            <Radio className="h-3.5 w-3.5 shrink-0 opacity-80" />
+            <Radio className="h-3 w-3 shrink-0 opacity-80 sm:h-3.5 sm:w-3.5" />
             <span className="truncate">{latestEvent?.text}</span>
           </div>
 
           {/* Match Command Actions */}
-          <div className="flex items-center gap-2">
+          <div className="grid w-full grid-cols-3 items-center gap-1.5 sm:flex sm:w-auto sm:gap-2">
             {gameState.territories.length > 0 && (
               <span className="hidden rounded-md border border-slate-800 bg-slate-900/70 px-2.5 py-1.5 font-mono text-[10px] text-slate-400 md:inline">
                 {gameState.territories.length} SECTORS SEALED
@@ -696,7 +705,7 @@ export default function App() {
               type="button"
               onClick={handleUndo}
               disabled={gameState.history.length === 0 || isAITurn}
-              className="game-cut-sm flex items-center gap-1.5 border border-slate-700/80 bg-slate-900/90 px-3.5 py-1.5 font-mono text-xs font-bold text-slate-200 uppercase transition hover:border-slate-600 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+              className="game-cut-sm flex min-h-[36px] items-center justify-center gap-1.5 border border-slate-700/80 bg-slate-900/90 px-3 py-1.5 font-mono text-xs font-bold text-slate-200 uppercase transition hover:border-slate-600 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-0 sm:px-3.5"
             >
               <Undo2 className="h-3.5 w-3.5" />
               <span>Undo</span>
@@ -706,7 +715,7 @@ export default function App() {
               type="button"
               onClick={handlePass}
               disabled={gameState.gameOver || isAITurn}
-              className={`game-cut-sm flex items-center gap-1.5 border px-3.5 py-1.5 font-mono text-xs font-bold uppercase transition disabled:cursor-not-allowed disabled:opacity-40 ${
+              className={`game-cut-sm flex min-h-[36px] items-center justify-center gap-1.5 border px-3 py-1.5 font-mono text-xs font-bold uppercase transition disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-0 sm:px-3.5 ${
                 gameState.consecutivePasses === 1
                   ? 'border-amber-400/70 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
                   : 'border-slate-700/80 bg-slate-900/90 text-slate-200 hover:border-slate-600 hover:bg-slate-800'
@@ -720,7 +729,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleReset()}
-              className="game-cut-sm flex items-center gap-1.5 border border-slate-700/80 bg-slate-900/90 px-3.5 py-1.5 font-mono text-xs font-bold text-slate-200 uppercase transition hover:border-rose-500/60 hover:text-rose-200"
+              className="game-cut-sm flex min-h-[36px] items-center justify-center gap-1.5 border border-slate-700/80 bg-slate-900/90 px-3 py-1.5 font-mono text-xs font-bold text-slate-200 uppercase transition hover:border-rose-500/60 hover:text-rose-200 sm:min-h-0 sm:px-3.5"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Reset</span>

@@ -122,7 +122,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const pulseGeneral = () => setCommandPulseAt(Date.now());
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-y-auto bg-[#03060c] px-4 py-8 text-slate-100 select-none">
+    <div className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-y-auto bg-[#03060c] px-3 py-3 text-slate-100 select-none sm:px-4 sm:py-8">
       {/* Live Animated Battlefield Diorama & Flanking Generals */}
       <MenuStageBackdrop
         variant="menu"
@@ -132,8 +132,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       />
       <div className="tactical-scanlines pointer-events-none fixed inset-0 z-0 opacity-75" />
 
-      {/* Top-Right Floating Audio / Manual Pills */}
-      <div className="fixed top-4 right-4 z-20 flex items-center gap-1.5">
+      {/* Top Audio / Share Pills (flow-aligned on phones so title never gets covered) */}
+      <div className="relative z-20 mb-2 flex w-full max-w-md items-center justify-end gap-1.5 sm:fixed sm:top-4 sm:right-4 sm:mb-0 sm:w-auto">
         <button
           type="button"
           onClick={onCopyShareLink}
@@ -335,15 +335,15 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </div>
 
             {/* Camera View Version */}
-            <div className="flex items-center justify-between gap-3">
-              <span className="w-20 shrink-0 font-mono text-[10px] tracking-wider text-slate-300 uppercase">
+            <div className="flex items-center justify-between gap-2 sm:gap-3">
+              <span className="w-16 shrink-0 font-mono text-[10px] tracking-wider text-slate-300 uppercase sm:w-20">
                 Perspective
               </span>
               <div className="grid flex-1 grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   onClick={() => onSelectView('2d')}
-                  className={`game-cut-sm flex items-center justify-center gap-1.5 border py-1.5 font-mono text-xs font-bold uppercase transition ${
+                  className={`game-cut-sm flex items-center justify-center gap-1 border py-1.5 font-mono text-[11px] font-bold uppercase transition sm:gap-1.5 sm:text-xs ${
                     selectedView === '2d'
                       ? 'border-cyan-400/80 bg-cyan-500/25 text-cyan-200'
                       : 'border-slate-700/50 bg-slate-950/38 text-slate-300 hover:text-white'
@@ -355,7 +355,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectView('3d')}
-                  className={`game-cut-sm flex items-center justify-center gap-1.5 border py-1.5 font-mono text-xs font-bold uppercase transition ${
+                  className={`game-cut-sm flex items-center justify-center gap-1 border py-1.5 font-mono text-[11px] font-bold uppercase transition sm:gap-1.5 sm:text-xs ${
                     selectedView === '3d'
                       ? 'border-amber-400/80 bg-amber-500/25 text-amber-200'
                       : 'border-slate-700/50 bg-slate-950/38 text-slate-300 hover:text-white'
@@ -368,8 +368,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </div>
 
             {/* Army & General Era */}
-            <div className="flex items-center justify-between gap-3">
-              <span className="w-20 shrink-0 font-mono text-[10px] tracking-wider text-slate-300 uppercase">
+            <div className="flex items-center justify-between gap-2 sm:gap-3">
+              <span className="w-16 shrink-0 font-mono text-[10px] tracking-wider text-slate-300 uppercase sm:w-20">
                 Troop Era
               </span>
               <div className="grid flex-1 grid-cols-2 gap-1.5">
@@ -379,7 +379,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     pulseGeneral();
                     onSelectEra('modern');
                   }}
-                  className={`game-cut-sm flex items-center justify-center gap-1.5 border py-1.5 font-mono text-xs font-bold uppercase transition ${
+                  className={`game-cut-sm flex items-center justify-center gap-1 border py-1.5 font-mono text-[11px] font-bold uppercase transition sm:gap-1.5 sm:text-xs ${
                     selectedEra === 'modern'
                       ? 'border-sky-400/80 bg-sky-500/25 text-sky-200'
                       : 'border-slate-700/50 bg-slate-950/38 text-slate-300 hover:text-white'
@@ -394,7 +394,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     pulseGeneral();
                     onSelectEra('classic');
                   }}
-                  className={`game-cut-sm flex items-center justify-center gap-1.5 border py-1.5 font-mono text-xs font-bold uppercase transition ${
+                  className={`game-cut-sm flex items-center justify-center gap-1 border py-1.5 font-mono text-[11px] font-bold uppercase transition sm:gap-1.5 sm:text-xs ${
                     selectedEra === 'classic'
                       ? 'border-amber-400/80 bg-amber-500/25 text-amber-200'
                       : 'border-slate-700/50 bg-slate-950/38 text-slate-300 hover:text-white'

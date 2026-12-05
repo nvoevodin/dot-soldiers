@@ -146,9 +146,13 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
 
     const updateSize = () => {
       const rect = el.getBoundingClientRect();
-      const availW = Math.max(240, Math.floor(rect.width) - 16);
-      const availH = Math.max(240, Math.floor(rect.height) - 16);
-      // Expand horizontally left & right to use widescreen game stage (up to 1.65:1)
+      const isMobile = rect.width < 768;
+      // On phones, reserve clean strips above/below the board so camera & zoom controls never block grid squares
+      const horizPad = rect.width < 640 ? 6 : 16;
+      const vertReserve = isMobile ? 76 : 16;
+      const availW = Math.max(220, Math.floor(rect.width) - horizPad);
+      const availH = Math.max(220, Math.floor(rect.height) - vertReserve);
+      // Expand horizontally left & right on widescreen stages (up to 1.65:1)
       const nextWidth = Math.min(availW, Math.floor(availH * 1.65));
       const nextHeight = availH;
       setDimensions((prev) =>
@@ -441,7 +445,8 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
       tracked.lastX = e.clientX;
       tracked.lastY = e.clientY;
 
-      if (totalMove > 6) {
+      const tapThreshold = e.pointerType === 'touch' ? 10 : 6;
+      if (totalMove > tapThreshold) {
         movedBeyondTapRef.current = true;
         if (stateRef.current.camera.zoom > 1.01) {
           setIsDragging(true);
@@ -453,7 +458,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
       }
     }
 
-    if (!canInteract || movedBeyondTapRef.current) {
+    if (e.pointerType === 'touch' || !canInteract || movedBeyondTapRef.current) {
       if (hoverCoord !== null) setHoverCoord(null);
       return;
     }
@@ -479,7 +484,10 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
     if (wasMultiOrDrag || !canInteract) return;
 
     const coord = resolvePointerCoord(e.clientX, e.clientY);
-    if (!coord) return;
+    if (!coord) {
+      setHoverCoord(null);
+      return;
+    }
     if (isValidPlacement(grid[coord.r][coord.c])) {
       onDeploy(coord);
       setHoverCoord(null);
@@ -488,6 +496,7 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
 
   const handlePointerCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
     pointersRef.current.delete(e.pointerId);
+    setHoverCoord(null);
     if (pointersRef.current.size === 0) {
       setIsDragging(false);
       setIsOrbiting(false);
@@ -533,10 +542,66 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
   return (
     <div
       ref={containerRef}
-      className="relative h-full w-full overflow-hidden select-none"
+      className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden select-none"
     >
-      <div className="absolute inset-0 flex items-center justify-center">
-        <div className="relative rounded-2xl border border-slate-800/90 bg-slate-950 p-1.5 shadow-[0_0_50px_rgba(14,165,233,0.08)]">
+      <div className="relative flex flex-col items-center gap-1.5">
+        {/* 3D Camera Angle Preset Bar: cleanly docked above canvas on phones, overlaid top-left on md+ */}
+        {view === '3d' && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className="z-10 flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900/90 p-0.5 shadow-lg backdrop-blur-md md:absolute md:top-3 md:left-3 md:p-1"
+            role="group"
+            aria-label="3D Camera Angle"
+          >
+            <span
+              className="flex items-center gap-1 px-1.5 font-mono text-[10px] font-semibold tracking-wider text-amber-300 uppercase md:px-2"
+              title="Right-click drag or Shift+Drag on the board to orbit freely"
+            >
+              <Compass className="h-3 w-3" />
+              <span className="hidden sm:inline">Cam</span>
+            </span>
+            {CAMERA_PRESETS.map((preset) => {
+              const isSelected =
+                Math.abs(tilt.pitchDeg - preset.tilt.pitchDeg) < 0.5 &&
+                Math.abs(tilt.yawDeg - preset.tilt.yawDeg) < 0.5;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => setTilt(preset.tilt)}
+                  title={preset.title}
+                  className={`rounded-lg px-2 py-1 font-mono text-[10px] font-semibold transition ${
+                    isSelected
+                      ? 'bg-amber-500/20 text-amber-300'
+                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+            {!CAMERA_PRESETS.some(
+              (p) =>
+                Math.abs(tilt.pitchDeg - p.tilt.pitchDeg) < 0.5 &&
+                Math.abs(tilt.yawDeg - p.tilt.yawDeg) < 0.5
+            ) && (
+              <button
+                type="button"
+                onClick={() => setTilt(DEFAULT_TILT)}
+                className="flex items-center gap-1 rounded-lg bg-slate-800 px-1.5 py-1 font-mono text-[10px] text-cyan-300 transition hover:bg-slate-700"
+                title="Reset camera to Low 3D default"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>Reset</span>
+              </button>
+            )}
+            <span className="hidden border-l border-slate-700/80 pl-2 pr-1.5 font-mono text-[10px] text-slate-400 md:inline">
+              Right-drag orbit
+            </span>
+          </div>
+        )}
+
+        <div className="relative rounded-2xl border border-slate-800/90 bg-slate-950 p-1 shadow-[0_0_50px_rgba(14,165,233,0.08)] sm:p-1.5">
           {/* Corner HUD accent markers */}
           <span className="pointer-events-none absolute top-0 left-0 h-3 w-3 rounded-tl-xl border-t-2 border-l-2 border-cyan-400/60" />
           <span className="pointer-events-none absolute top-0 right-0 h-3 w-3 rounded-tr-xl border-t-2 border-r-2 border-cyan-400/60" />
@@ -567,164 +632,108 @@ export const TacticalBoardCanvas: React.FC<TacticalBoardCanvasProps> = ({
             aria-label="Dot Soldiers Tactical Battlefield"
           />
 
-          {/* Camera Zoom & Pan HUD Bar */}
-          {maxZoom > 1.01 && (
-            <div
-              onPointerDown={(e) => e.stopPropagation()}
-              className="absolute right-3 bottom-3 flex flex-wrap items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900/90 p-1 shadow-lg backdrop-blur-md"
-            >
-              {isZoomedIn && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => panBy(dimensions.width * 0.22, 0)}
-                    className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white"
-                    title="Pan Left (← / Drag)"
-                    aria-label="Pan Left"
-                  >
-                    <ChevronLeft className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => panBy(-dimensions.width * 0.22, 0)}
-                    className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white"
-                    title="Pan Right (→ / Drag)"
-                    aria-label="Pan Right"
-                  >
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCenterOnBoardOrLastMove}
-                    className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-cyan-300"
-                    title={lastMove ? 'Center on last move' : 'Center board'}
-                    aria-label="Center view"
-                  >
-                    <LocateFixed className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="mx-0.5 h-4 w-px bg-slate-700/80" />
-                </>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setCamera({ zoom: 1, panX: 0, panY: 0 })}
-                disabled={camera.zoom <= 1.02}
-                className="flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[10px] font-semibold text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-40"
-                title="Zoom out to full board (0)"
-              >
-                <Maximize2 className="h-3 w-3" />
-                <span>Full</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  zoomAtPoint(camera.zoom / 1.3, dimensions.width / 2, dimensions.height / 2)
-                }
-                disabled={camera.zoom <= 1.01}
-                className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-40"
-                title="Zoom Out (-)"
-                aria-label="Zoom Out"
-              >
-                <ZoomOut className="h-3.5 w-3.5" />
-              </button>
-
-              <span className="min-w-[38px] text-center font-mono text-[11px] font-semibold text-cyan-300">
-                {camera.zoom.toFixed(1)}×
-              </span>
-
-              <button
-                type="button"
-                onClick={() =>
-                  zoomAtPoint(camera.zoom * 1.3, dimensions.width / 2, dimensions.height / 2)
-                }
-                disabled={camera.zoom >= maxZoom - 0.01}
-                className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-40"
-                title="Zoom In (+)"
-                aria-label="Zoom In"
-              >
-                <ZoomIn className="h-3.5 w-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  zoomAtPoint(maxZoom, dimensions.width / 2, dimensions.height / 2)
-                }
-                disabled={camera.zoom >= maxZoom - 0.02}
-                className="rounded-lg bg-cyan-500/15 px-2 py-1 font-mono text-[10px] font-semibold text-cyan-300 transition hover:bg-cyan-500/25 disabled:opacity-40"
-                title="Zoom in to 9×9 scale"
-              >
-                9×9
-              </button>
-            </div>
-          )}
-
-          {/* Sleek 3D Camera Angle Preset Bar + Orbit Hint */}
-          {view === '3d' && (
-            <div
-              onPointerDown={(e) => e.stopPropagation()}
-              className="absolute top-3 left-3 z-10 flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900/90 p-1 shadow-lg backdrop-blur-md"
-              role="group"
-              aria-label="3D Camera Angle"
-            >
-              <span
-                className="flex items-center gap-1 px-2 font-mono text-[10px] font-semibold tracking-wider text-amber-300 uppercase"
-                title="Right-click drag or Shift+Drag on the board to orbit freely"
-              >
-                <Compass className="h-3 w-3" />
-                <span className="hidden sm:inline">Cam</span>
-              </span>
-              {CAMERA_PRESETS.map((preset) => {
-                const isSelected =
-                  Math.abs(tilt.pitchDeg - preset.tilt.pitchDeg) < 0.5 &&
-                  Math.abs(tilt.yawDeg - preset.tilt.yawDeg) < 0.5;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => setTilt(preset.tilt)}
-                    title={preset.title}
-                    className={`rounded-lg px-2 py-1 font-mono text-[10px] font-semibold transition ${
-                      isSelected
-                        ? 'bg-amber-500/20 text-amber-300'
-                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-              {!CAMERA_PRESETS.some(
-                (p) =>
-                  Math.abs(tilt.pitchDeg - p.tilt.pitchDeg) < 0.5 &&
-                  Math.abs(tilt.yawDeg - p.tilt.yawDeg) < 0.5
-              ) && (
-                <button
-                  type="button"
-                  onClick={() => setTilt(DEFAULT_TILT)}
-                  className="flex items-center gap-1 rounded-lg bg-slate-800 px-1.5 py-1 font-mono text-[10px] text-cyan-300 transition hover:bg-slate-700"
-                  title="Reset camera to Isometric default"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  <span>Reset</span>
-                </button>
-              )}
-              <span className="hidden border-l border-slate-700/80 pl-2 pr-1.5 font-mono text-[10px] text-slate-400 md:inline">
-                Right-drag orbit
-              </span>
-            </div>
-          )}
-
-          {/* Subtle drag hint pill when zoomed in */}
+          {/* Subtle drag hint pill when zoomed in (desktop only so canvas stays clean on phones) */}
           {isZoomedIn && (
-            <div className="pointer-events-none absolute top-6 right-3 flex items-center gap-1 rounded-lg border border-slate-800/80 bg-slate-950/75 px-2 py-1 font-mono text-[10px] text-slate-400 backdrop-blur-sm">
+            <div className="pointer-events-none absolute top-6 right-3 hidden items-center gap-1 rounded-lg border border-slate-800/80 bg-slate-950/75 px-2 py-1 font-mono text-[10px] text-slate-400 backdrop-blur-sm md:flex">
               <Move className="h-3 w-3 text-cyan-400" />
               <span>Drag or ← → to pan</span>
             </div>
           )}
         </div>
+
+        {/* Camera Zoom & Pan HUD Bar: cleanly below canvas on phones, overlaid bottom-right on md+ */}
+        {maxZoom > 1.01 && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className="z-10 flex flex-wrap items-center justify-center gap-0.5 rounded-xl border border-slate-700/80 bg-slate-900/90 p-0.5 shadow-lg backdrop-blur-md md:absolute md:right-3 md:bottom-3 md:gap-1 md:p-1"
+          >
+            {isZoomedIn && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => panBy(dimensions.width * 0.22, 0)}
+                  className="hidden rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white sm:inline-flex"
+                  title="Pan Left (← / Drag)"
+                  aria-label="Pan Left"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => panBy(-dimensions.width * 0.22, 0)}
+                  className="hidden rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white sm:inline-flex"
+                  title="Pan Right (→ / Drag)"
+                  aria-label="Pan Right"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCenterOnBoardOrLastMove}
+                  className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-cyan-300"
+                  title={lastMove ? 'Center on last move' : 'Center board'}
+                  aria-label="Center view"
+                >
+                  <LocateFixed className="h-3.5 w-3.5" />
+                </button>
+                <span className="mx-0.5 h-4 w-px bg-slate-700/80" />
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setCamera({ zoom: 1, panX: 0, panY: 0 })}
+              disabled={camera.zoom <= 1.02}
+              className="flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[10px] font-semibold text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-40"
+              title="Zoom out to full board (0)"
+            >
+              <Maximize2 className="h-3 w-3" />
+              <span>Full</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                zoomAtPoint(camera.zoom / 1.3, dimensions.width / 2, dimensions.height / 2)
+              }
+              disabled={camera.zoom <= 1.01}
+              className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-40"
+              title="Zoom Out (-)"
+              aria-label="Zoom Out"
+            >
+              <ZoomOut className="h-3.5 w-3.5" />
+            </button>
+
+            <span className="min-w-[34px] text-center font-mono text-[11px] font-semibold text-cyan-300 md:min-w-[38px]">
+              {camera.zoom.toFixed(1)}×
+            </span>
+
+            <button
+              type="button"
+              onClick={() =>
+                zoomAtPoint(camera.zoom * 1.3, dimensions.width / 2, dimensions.height / 2)
+              }
+              disabled={camera.zoom >= maxZoom - 0.01}
+              className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-40"
+              title="Zoom In (+)"
+              aria-label="Zoom In"
+            >
+              <ZoomIn className="h-3.5 w-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                zoomAtPoint(maxZoom, dimensions.width / 2, dimensions.height / 2)
+              }
+              disabled={camera.zoom >= maxZoom - 0.02}
+              className="rounded-lg bg-cyan-500/15 px-2 py-1 font-mono text-[10px] font-semibold text-cyan-300 transition hover:bg-cyan-500/25 disabled:opacity-40"
+              title="Zoom in to 9×9 scale"
+            >
+              9×9
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
