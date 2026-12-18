@@ -410,10 +410,18 @@ class TacticalMusicEngine {
     const ctx = sfx.unlock();
     if (!ctx) return;
 
-    if (this.isPlaying && ctx.state === 'running') return;
-
     this.ensureGraph(ctx);
     if (!this.masterGain) return;
+
+    if (this.isPlaying && ctx.state === 'running') {
+      if (this.masterGain.gain.value < 0.35) {
+        const now = ctx.currentTime;
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setValueAtTime(Math.max(0.01, this.masterGain.gain.value), now);
+        this.masterGain.gain.linearRampToValueAtTime(0.58, now + 0.35);
+      }
+      return;
+    }
 
     if (!this.isPlaying) {
       this.isPlaying = true;
@@ -421,8 +429,8 @@ class TacticalMusicEngine {
       this.nextStepTime = now + 0.06;
 
       this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
-      this.masterGain.gain.linearRampToValueAtTime(0.42, now + 0.55);
+      this.masterGain.gain.setValueAtTime(Math.max(0.001, this.masterGain.gain.value), now);
+      this.masterGain.gain.linearRampToValueAtTime(0.58, now + 0.45);
 
       this.timerId = window.setInterval(() => this.scheduler(), LOOKAHEAD_MS);
     }
@@ -435,8 +443,8 @@ class TacticalMusicEngine {
           const now = ctx.currentTime;
           this.nextStepTime = now + 0.03;
           this.masterGain.gain.cancelScheduledValues(now);
-          this.masterGain.gain.setValueAtTime(Math.max(0.001, this.masterGain.gain.value), now);
-          this.masterGain.gain.linearRampToValueAtTime(0.42, now + 0.35);
+          this.masterGain.gain.setValueAtTime(Math.max(0.01, this.masterGain.gain.value), now);
+          this.masterGain.gain.linearRampToValueAtTime(0.58, now + 0.35);
           this.scheduler();
         })
         .catch(() => {});
@@ -527,7 +535,7 @@ class TacticalMusicEngine {
       osc.frequency.setValueAtTime(midiToFreq(bassMidi), time);
 
       gain.gain.setValueAtTime(0.0001, time);
-      gain.gain.linearRampToValueAtTime(0.15, time + 0.015);
+      gain.gain.linearRampToValueAtTime(0.2, time + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, time + stepSec * 1.45);
 
       osc.connect(gain);
@@ -544,7 +552,7 @@ class TacticalMusicEngine {
       osc.type = track.arpWave;
       osc.frequency.setValueAtTime(midiToFreq(arpMidi), time);
 
-      const peak = track.arpWave === 'square' ? 0.028 : 0.045;
+      const peak = track.arpWave === 'square' ? 0.052 : 0.072;
       gain.gain.setValueAtTime(0.0001, time);
       gain.gain.linearRampToValueAtTime(peak, time + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, time + stepSec * 0.85);
@@ -564,7 +572,7 @@ class TacticalMusicEngine {
       osc.frequency.setValueAtTime(midiToFreq(leadMidi), time);
 
       gain.gain.setValueAtTime(0.0001, time);
-      gain.gain.linearRampToValueAtTime(0.06, time + 0.03);
+      gain.gain.linearRampToValueAtTime(0.1, time + 0.03);
       gain.gain.exponentialRampToValueAtTime(0.0001, time + stepSec * 1.85);
 
       osc.connect(gain);
@@ -581,7 +589,7 @@ class TacticalMusicEngine {
       kick.frequency.setValueAtTime(82, time);
       kick.frequency.exponentialRampToValueAtTime(38, time + 0.11);
 
-      kickGain.gain.setValueAtTime(0.075, time);
+      kickGain.gain.setValueAtTime(0.11, time);
       kickGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.12);
 
       kick.connect(kickGain);
@@ -597,7 +605,7 @@ class TacticalMusicEngine {
       hp.frequency.value = 5200;
 
       const hatGain = ctx.createGain();
-      hatGain.gain.setValueAtTime(0.011, time);
+      hatGain.gain.setValueAtTime(0.02, time);
       hatGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.028);
 
       hat.connect(hp);

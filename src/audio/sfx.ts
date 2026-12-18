@@ -132,7 +132,7 @@ class TacticalAudioEngine {
     osc.frequency.setValueAtTime(startFreq, now);
     osc.frequency.exponentialRampToValueAtTime(52, now + 0.085);
 
-    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.setValueAtTime(0.36, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
 
     osc.connect(gain);
@@ -147,7 +147,7 @@ class TacticalAudioEngine {
     clickOsc.frequency.setValueAtTime(player === 'blue' ? 1480 : 1240, now);
     clickOsc.frequency.exponentialRampToValueAtTime(420, now + 0.025);
 
-    clickGain.gain.setValueAtTime(0.11, now);
+    clickGain.gain.setValueAtTime(0.18, now);
     clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
 
     clickOsc.connect(clickGain);
@@ -161,7 +161,7 @@ class TacticalAudioEngine {
     const ctx = this.getContext();
     if (!ctx) return;
 
-    const now = ctx.currentTime;
+    const now = ctx.currentTime + 0.01;
 
     // Low-brass resonant chord
     const brassOsc = ctx.createOscillator();
@@ -182,7 +182,7 @@ class TacticalAudioEngine {
     filter.Q.value = 3.2;
 
     brassGain.gain.setValueAtTime(0.001, now);
-    brassGain.gain.linearRampToValueAtTime(0.18, now + 0.045);
+    brassGain.gain.linearRampToValueAtTime(0.26, now + 0.045);
     brassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
 
     brassOsc.connect(filter);
@@ -205,7 +205,7 @@ class TacticalAudioEngine {
       toneOsc.frequency.setValueAtTime(freq, start);
 
       toneGain.gain.setValueAtTime(0.001, start);
-      toneGain.gain.linearRampToValueAtTime(0.12, start + 0.012);
+      toneGain.gain.linearRampToValueAtTime(0.2, start + 0.012);
       toneGain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
 
       toneOsc.connect(toneGain);
@@ -227,7 +227,7 @@ class TacticalAudioEngine {
     osc.frequency.setValueAtTime(920, now);
     osc.frequency.exponentialRampToValueAtTime(520, now + 0.028);
 
-    gain.gain.setValueAtTime(0.085, now);
+    gain.gain.setValueAtTime(0.14, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
 
     osc.connect(gain);
@@ -248,7 +248,7 @@ class TacticalAudioEngine {
     osc.frequency.setValueAtTime(520, now);
     osc.frequency.exponentialRampToValueAtTime(340, now + 0.09);
 
-    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.setValueAtTime(0.15, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
 
     osc.connect(gain);
@@ -271,7 +271,7 @@ class TacticalAudioEngine {
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, t);
       gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.12, t + 0.02);
+      gain.gain.linearRampToValueAtTime(0.18, t + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
       osc.connect(gain);
       gain.connect(ctx.destination);

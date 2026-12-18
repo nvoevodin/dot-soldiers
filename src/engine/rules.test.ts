@@ -288,6 +288,100 @@ describe('Tactical AI Opponent', () => {
     expect(duel.scores.blue).toBeGreaterThanOrEqual(duel.scores.red);
   });
 
+  it('Insane AI finds unstoppable 2-move forks, blocks enemy forks, detects wide rings, and stays fast on 39x39', () => {
+    // 1. Classic 2-move double-threat fork:
+    // Blue at (4,4) & (6,4) with escape guards at (5,2) & (5,6); Red at (3,4), (4,3), (7,4), (6,3).
+    // Playing (5,4) creates simultaneous 1-move capture threats at BOTH (4,5) and (6,5),
+    // while (4,5) is cleanly refuted by B(5,4) escaping via (5,3)->(5,2)!
+    let forkState = createInitialGameState(13, 'insane');
+    forkState = playSequence(forkState, [
+      { r: 4, c: 4 }, // B
+      { r: 3, c: 4 }, // R
+      { r: 6, c: 4 }, // B
+      { r: 4, c: 3 }, // R
+      { r: 5, c: 2 }, // B (left escape guard)
+      { r: 7, c: 4 }, // R
+      { r: 5, c: 6 }, // B (right escape guard)
+      { r: 6, c: 3 }, // R
+      { r: 0, c: 0 }, // B -> Red to move!
+    ]);
+    expect(forkState.activePlayer).toBe('red');
+    expect(computeAIMove(forkState)).toEqual({ r: 5, c: 4 });
+
+    // 2. Pre-emptive fork defense: if Blue is to move in that exact shape, Insane Blue either
+    // blocks (5,4) directly or plays the counter-trap (5,3)/(5,5) that punishes R(5,4) with instant capture!
+    let defFork = createInitialGameState(13, 'insane');
+    defFork = playSequence(defFork, [
+      { r: 4, c: 4 }, // B
+      { r: 3, c: 4 }, // R
+      { r: 6, c: 4 }, // B
+      { r: 4, c: 3 }, // R
+      { r: 5, c: 2 }, // B
+      { r: 7, c: 4 }, // R
+      { r: 5, c: 6 }, // B
+      { r: 6, c: 3 }, // R -> Blue to move!
+    ]);
+    expect(defFork.activePlayer).toBe('blue');
+    const defMove = computeAIMove(defFork);
+    expect([
+      { r: 5, c: 4 },
+      { r: 5, c: 3 },
+      { r: 5, c: 5 },
+    ]).toContainEqual(defMove);
+    if (defMove && (defMove.r !== 5 || defMove.c !== 4)) {
+      // Verify the counter-trap genuinely refutes R(5,4) with an immediate Blue capture!
+      const afterCounter = applyMove(defFork, defMove).nextState;
+      const afterRedTriesFork = applyMove(afterCounter, { r: 5, c: 4 }).nextState;
+      const punishMove = computeAIMove(afterRedTriesFork);
+      expect(punishMove).not.toBeNull();
+      const punishRes = applyMove(afterRedTriesFork, punishMove!);
+      expect(punishRes.capture.capturedCount).toBeGreaterThanOrEqual(1);
+    }
+
+    // 3. Wide 3x3 U-ring enclosure detection on FastBoard & fast 39x39 Insane execution
+    let s39 = createInitialGameState(39, 'insane');
+    s39 = playSequence(s39, [
+      { r: 19, c: 19 }, // B (inside U-ring)
+      { r: 17, c: 18 }, // R top-left
+      { r: 0, c: 0 },   // B
+      { r: 17, c: 19 }, // R top
+      { r: 0, c: 2 },   // B
+      { r: 17, c: 20 }, // R top-right
+      { r: 0, c: 4 },   // B
+      { r: 18, c: 17 }, // R left-upper
+      { r: 0, c: 6 },   // B
+      { r: 19, c: 17 }, // R left
+      { r: 0, c: 8 },   // B
+      { r: 20, c: 17 }, // R left-lower
+      { r: 0, c: 10 },  // B
+      { r: 21, c: 18 }, // R bottom-left
+      { r: 0, c: 12 },  // B
+      { r: 21, c: 19 }, // R bottom
+      { r: 0, c: 14 },  // B
+      { r: 21, c: 20 }, // R bottom-right
+      { r: 0, c: 16 },  // B -> Red to move on 39x39!
+    ]);
+    const fb39 = FastBoard.fromGrid(s39.grid, s39.factions);
+    const enc = fb39.analyzeEnclosure(2, 1); // Red enclosing Blue (19,19)
+    expect(enc.maxDetour).toBeGreaterThanOrEqual(2);
+    expect(enc.detourPressure).toBeGreaterThan(0);
+
+    const t0 = Date.now();
+    const m39 = computeAIMove(s39);
+    const dt39 = Date.now() - t0;
+    expect(m39).not.toBeNull();
+    expect(dt39).toBeLessThan(450);
+
+    // 4. Insane (Warlord) vs Tactical (Captain) head-to-head skirmish: Insane outperforms Tactical
+    let duel = createInitialGameState(13, 'insane');
+    for (let ply = 0; ply < 44 && !duel.gameOver; ply++) {
+      const moverMode = duel.activePlayer === 'blue' ? 'insane' : 'tactical';
+      const move = computeAIMove({ ...duel, mode: moverMode });
+      duel = move ? applyMove(duel, move).nextState : passTurn(duel);
+    }
+    expect(duel.scores.blue).toBeGreaterThanOrEqual(duel.scores.red);
+  });
+
   it('provides complete English and Russian translations', () => {
     const en = getTranslations('en');
     const ru = getTranslations('ru');

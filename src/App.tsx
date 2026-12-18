@@ -179,6 +179,7 @@ export default function App() {
     const unsubscribeTrack = music.onTrackChange(setTrackInfo);
 
     const gestureEvents: (keyof WindowEventMap)[] = [
+      'pointerdown',
       'touchstart',
       'touchend',
       'pointerup',
