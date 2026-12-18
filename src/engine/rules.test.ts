@@ -372,14 +372,29 @@ describe('Tactical AI Opponent', () => {
     expect(m39).not.toBeNull();
     expect(dt39).toBeLessThan(450);
 
-    // 4. Insane (Warlord) vs Tactical (Captain) head-to-head skirmish: Insane outperforms Tactical
-    let duel = createInitialGameState(13, 'insane');
-    for (let ply = 0; ply < 44 && !duel.gameOver; ply++) {
-      const moverMode = duel.activePlayer === 'blue' ? 'insane' : 'tactical';
-      const move = computeAIMove({ ...duel, mode: moverMode });
-      duel = move ? applyMove(duel, move).nextState : passTurn(duel);
-    }
-    expect(duel.scores.blue).toBeGreaterThanOrEqual(duel.scores.red);
+    // 4. Cross-front 39x39 fork sniper: Blue has a decoy skirmish at top-left (3,3),
+    // while Red threatens an unstoppable 2-move fork far away at (25,25).
+    // Insane Blue must detect the distant enemy fork and block or counter-trap it!
+    let crossFront = createInitialGameState(39, 'insane');
+    crossFront = playSequence(crossFront, [
+      { r: 24, c: 25 }, // B
+      { r: 23, c: 25 }, // R
+      { r: 26, c: 25 }, // B
+      { r: 24, c: 24 }, // R
+      { r: 25, c: 23 }, // B
+      { r: 27, c: 25 }, // R
+      { r: 25, c: 27 }, // B
+      { r: 26, c: 24 }, // R
+      { r: 3, c: 3 },   // B (distant decoy front)
+      { r: 3, c: 4 },   // R -> Blue to move!
+    ]);
+    expect(crossFront.activePlayer).toBe('blue');
+    const snipeMove = computeAIMove(crossFront);
+    expect([
+      { r: 25, c: 25 },
+      { r: 25, c: 24 },
+      { r: 25, c: 26 },
+    ]).toContainEqual(snipeMove);
   });
 
   it('provides complete English and Russian translations', () => {

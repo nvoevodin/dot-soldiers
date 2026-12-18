@@ -793,15 +793,36 @@ function enrichRootCandidatesTactically(
   candidates: FastScoredMove[],
   aiId: number,
   oppId: number,
-  rootHotspots: number[]
+  rootHotspots: number[],
+  oppTopIndices: number[] = []
 ): void {
   const scratch = rootFb.clone();
   const baseOppEnc = rootFb.analyzeEnclosure(aiId, oppId);
   const baseSelfEnc = rootFb.analyzeEnclosure(oppId, aiId);
 
+  // Build evaluation set: AI's top 28 candidates PLUS opponent's top 12 offensive moves
+  // (catches sneaky cross-front forks on huge 39x39 boards!)
+  const candByIdx = new Map<number, FastScoredMove>();
+  for (const c of candidates) candByIdx.set(c.idx, c);
+  const toInspect: FastScoredMove[] = [];
+  const inspectedSet = new Set<number>();
   const limit = Math.min(28, candidates.length);
   for (let i = 0; i < limit; i++) {
-    const cand = candidates[i];
+    toInspect.push(candidates[i]);
+    inspectedSet.add(candidates[i].idx);
+  }
+  for (const oIdx of oppTopIndices.slice(0, 12)) {
+    if (!inspectedSet.has(oIdx)) {
+      const existing = candByIdx.get(oIdx);
+      if (existing) {
+        toInspect.push(existing);
+        inspectedSet.add(oIdx);
+      }
+    }
+  }
+
+  for (let i = 0; i < toInspect.length; i++) {
+    const cand = toInspect[i];
     const localPool = gatherLocalIndices(rootFb, [cand.idx], 4, rootHotspots);
 
     // A. Simulate AI playing `cand.idx` -> check Fork creation & wide-ring enclosure/breakout delta
@@ -868,6 +889,9 @@ function enrichRootCandidatesTactically(
     if (oppForkThreats >= 2) {
       cand.score += 1350 + oppForkMax * 350;
       cand.isForcing = true;
+      if (!rootHotspots.includes(cand.idx)) {
+        rootHotspots.push(cand.idx);
+      }
     }
   }
 
@@ -935,8 +959,16 @@ function pickNegamaxBestMove(
   }
   const rootHotspots = Array.from(hotspotSet);
 
-  // Enrich top 28 candidates with Fork Creation, Pre-Emptive Fork Prevention & Wide-Ring Breakout Delta
-  enrichRootCandidatesTactically(rootFb, rankedRoot, aiId, primaryOppId, rootHotspots);
+  // Enrich top 28 candidates + opponent top 12 offensive threats with Fork Creation,
+  // Pre-Emptive Cross-Front Fork Prevention & Wide-Ring Breakout Delta
+  enrichRootCandidatesTactically(
+    rootFb,
+    rankedRoot,
+    aiId,
+    primaryOppId,
+    rootHotspots,
+    rootOppRanked.slice(0, 12).map((c) => c.idx)
+  );
 
   const rootBeamWidth = Math.min(size >= 25 ? 12 : 14, rankedRoot.length);
   const rootCandidates = rankedRoot.slice(0, rootBeamWidth);
@@ -958,6 +990,8 @@ function pickNegamaxBestMove(
 
   const gen = nextTtGeneration();
   let timedOut = false;
+  let allowTimeout = false;
+  let currentTargetDepth = 2;
   let globalBestIdx = rootCandidates[0].idx;
   let globalBestScore = -Infinity;
   let killerIdx = new Int32Array(stackCap).fill(-1);
@@ -973,7 +1007,7 @@ function pickNegamaxBestMove(
     anchors: number[]
   ): number => {
     nodeCounter += 1;
-    if ((nodeCounter & 31) === 0) {
+    if (allowTimeout && (nodeCounter & 31) === 0) {
       const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startMs;
       if (elapsed > timeBudgetMs) {
         timedOut = true;
@@ -1042,8 +1076,8 @@ function pickNegamaxBestMove(
         : depth === 3
           ? Math.min(7, ranked.length)
           : depth === 2
-            ? Math.min(6, ranked.length)
-            : Math.min(5, ranked.length);
+            ? Math.min(7, ranked.length)
+            : Math.min(6, ranked.length);
 
     let bestVal = -Infinity;
     let bestMoveHere = ranked[0].idx;
@@ -1057,13 +1091,10 @@ function pickNegamaxBestMove(
       const nextAnchors =
         anchors.length >= 2 ? [anchors[anchors.length - 1], m.idx] : [...anchors, m.idx];
 
-      // Threat-space extension: extend 1 extra ply on sharp captures/blocks/ataris at the horizon
+      // Bounded tactical quiescence extension: extend AT MOST 1 ply past currentTargetDepth
+      // and ONLY on actual captures or capture-blocks (prevents runaway exponential blowup!)
       const isTacticalCapture = m.capGain > 0 || m.blockValue > 0;
-      const ext =
-        depth === 1 &&
-        ((isTacticalCapture && ply < maxDepth + 1) || (m.isForcing && ply < maxDepth))
-          ? 1
-          : 0;
+      const ext = depth === 1 && isTacticalCapture && ply < currentTargetDepth ? 1 : 0;
 
       const score = -negamax(
         depth - 1 + ext,
@@ -1107,6 +1138,8 @@ function pickNegamaxBestMove(
 
   // Iterative Deepening from Depth 2 up to maxDepth (e.g., 4..6)
   for (let targetDepth = Math.min(2, maxDepth); targetDepth <= maxDepth; targetDepth++) {
+    currentTargetDepth = targetDepth;
+    allowTimeout = targetDepth > 2;
     killerIdx = new Int32Array(stackCap).fill(-1);
     let iterBestIdx = rootCandidates[0].idx;
     let iterBestScore = -Infinity;
